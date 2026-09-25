@@ -49,14 +49,30 @@ function buildRouter(io) {
     });
   });
 
-  router.get('/auth/twitch/callback', async (req, res) => {
-    const { code, state } = req.query;
-    if (!code || !state || state !== req.session.oauthState) {
-      return res.status(400).send('Неверный state/код авторизации, попробуйте войти заново.');
+router.get('/auth/twitch/callback', async (req, res) => {
+    const { code, state, error, error_description } = req.query;
+
+    console.log('=== DEBUG AUTH ===');
+    console.log('Error from Twitch:', error, error_description);
+    console.log('State from Twitch:', state);
+    console.log('State in Session:', req.session ? req.session.oauthState : 'NO SESSION');
+    console.log('Session ID:', req.sessionID);
+    console.log('Req Secure:', req.secure);
+    console.log('Req Hostname:', req.hostname);
+    console.log('==================');
+
+    if (error) {
+      return res.status(400).send(`Twitch вернул ошибку: ${error} - ${error_description}`);
     }
+
+    if (!code || !state || !req.session || state !== req.session.oauthState) {
+      return res.status(400).send(`Неверный state. Ожидался: ${req.session?.oauthState}, получен: ${state}`);
+    }
+
     const role = req.session.oauthRole;
     delete req.session.oauthState;
     delete req.session.oauthRole;
+
     try {
       const tokenResp = await twitch.exchangeCode(code);
       const me = await twitch.getMe(tokenResp.access_token);
@@ -81,10 +97,7 @@ function buildRouter(io) {
         req.session.isMod = await auth.isModerator(me);
       } catch (e) {
         if (e.code === 'broadcaster_not_connected') {
-          return res.status(503).send(
-            'Панель ещё не готова: владелец канала должен один раз авторизоваться по ссылке ' +
-            '<code>/auth/twitch/connect-broadcaster</code>, чтобы приложение могло проверять модераторов.'
-          );
+          return res.status(503).send('Панель ещё не готова: владелец канала должен один раз авторизоваться.');
         }
         throw e;
       }

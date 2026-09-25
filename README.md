@@ -20,7 +20,7 @@
 ## 1. Регистрация приложения в Twitch
 
 1. https://dev.twitch.tv/console/apps → Register Your Application.
-2. OAuth Redirect URLs: `https://<ADMIN_HOST>/auth/twitch/callback`
+2. OAuth Redirect URLs: `https://obs-overlay.ch4rov.pl/auth/twitch/callback`
    (именно этот адрес, без query-параметров).
 3. Category: любая (Website Integration подходит). Скопируй Client ID и
    сгенерируй Client Secret.
@@ -32,10 +32,10 @@ cp .env.example .env
 ```
 
 Заполни:
-- `ADMIN_HOST` — домен панели (например `panel.ch4rov.pl`)
-- `OVERLAY_HOST` — домен оверлея (например `obs-overlay.ch4rov.pl`)
+- `ADMIN_HOST` — домен панели (например `obs-overlay.ch4rov.pl`)
+- `OVERLAY_HOST` — домен оверлея (например `obs-overlay-exit.ch4rov.pl`)
 - `TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET` — из шага 1
-- `TWITCH_CALLBACK_URL=https://<ADMIN_HOST>/auth/twitch/callback`
+- `TWITCH_CALLBACK_URL=https://obs-overlay.ch4rov.pl/auth/twitch/callback`
 - `TWITCH_BROADCASTER_LOGIN` — твой Twitch-логин (канала)
 - `SESSION_SECRET` — `openssl rand -hex 32`
 
