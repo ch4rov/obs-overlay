@@ -8,6 +8,7 @@
   #stage{position:relative;width:1920px;height:1080px;}
   .src{position:absolute;}
   .src img,.src video{width:100%;height:100%;object-fit:contain;display:block;}
+  .src iframe{width:100%;height:100%;border:0;display:block;}
   .src.txt{display:flex;align-items:center;justify-content:center;flex-direction:column;font-family:Arial,sans-serif;font-weight:700;text-align:center;text-shadow:0 2px 10px rgba(0,0,0,.65);}
   .src.txt img{max-width:70%;max-height:50%;object-fit:contain;margin-bottom:6px;width:auto;height:auto;}
 </style>
@@ -27,10 +28,28 @@ async function load(){
 function paint(sources){
   const now = Date.now();
   stage.innerHTML = '';
-  sources
-    .filter(s => s.visible !== false && !(s.type === 'alert' && s.until && now > s.until))
-    .sort((a,b) => (a.z||0) - (b.z||0))
-    .forEach(s => stage.appendChild(el(s)));
+  flattenSources(sources).forEach(({source,visible}) => {
+    if(visible && !(source.type === 'alert' && source.until && now > source.until)) stage.appendChild(el(source));
+  });
+}
+
+function flattenSources(sources){
+  const output = [];
+  const visited = new Set();
+  function visit(parentId, inheritedVisible){
+    sources
+      .filter(source => (source.parentId || null) === parentId)
+      .sort((a,b) => (Number(a.z)||0) - (Number(b.z)||0))
+      .forEach(source => {
+        if(visited.has(source.id)) return;
+        visited.add(source.id);
+        const visible = inheritedVisible && source.visible !== false;
+        if(source.type === 'folder') visit(source.id, visible);
+        else output.push({source,visible});
+      });
+  }
+  visit(null, true);
+  return output;
 }
 
 function el(s){
@@ -43,6 +62,9 @@ function el(s){
     const img = document.createElement('img'); img.src = s.url; d.appendChild(img);
   } else if(s.type === 'video'){
     const v = document.createElement('video'); v.src = s.url; v.autoplay = true; v.loop = true; v.muted = true; v.playsInline = true; d.appendChild(v);
+  } else if(s.type === 'iframe'){
+    const frame = document.createElement('iframe'); frame.src = s.url; frame.title = s.name || 'Overlay widget';
+    frame.allow = 'autoplay; fullscreen'; frame.referrerPolicy = 'strict-origin-when-cross-origin'; d.appendChild(frame);
   } else {
     d.style.color = s.color || '#fff';
     d.style.fontSize = (s.fontSize||36)+'px';

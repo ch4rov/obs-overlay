@@ -31,7 +31,10 @@ module.exports = {
   // sources
   listSources: () => state.sources,
   addSource(partial) {
-    const s = { id: crypto.randomUUID(), visible: true, x: 100, y: 100, w: 400, h: 300, rot: 0, z: Date.now() % 1000000, createdAt: Date.now(), ...partial };
+    const parentId = partial.parentId || null;
+    const siblings = state.sources.filter(source => (source.parentId || null) === parentId);
+    const nextZ = siblings.reduce((max, source) => Math.max(max, Number(source.z) || 0), 0) + 1;
+    const s = { id: crypto.randomUUID(), visible: true, parentId, x: 100, y: 100, w: 400, h: 300, rot: 0, z: nextZ, createdAt: Date.now(), ...partial };
     state.sources.push(s);
     save();
     return s;
@@ -43,11 +46,35 @@ module.exports = {
     save();
     return s;
   },
-  deleteSource(id) {
-    const before = state.sources.length;
-    state.sources = state.sources.filter(x => x.id !== id);
+  reorderSources(parentId, ids) {
+    const siblings = state.sources.filter(source => (source.parentId || null) === (parentId || null));
+    if (!Array.isArray(ids) || ids.length !== siblings.length || new Set(ids).size !== siblings.length) return false;
+    if (ids.some(id => !siblings.some(source => source.id === id))) return false;
+    ids.forEach((id, index) => {
+      state.sources.find(source => source.id === id).z = ids.length - index;
+    });
     save();
-    return state.sources.length !== before;
+    return true;
+  },
+  deleteSource(id) {
+    const target = state.sources.find(source => source.id === id);
+    if (!target) return false;
+    const idsToDelete = new Set([id]);
+    if (target.type === 'folder') {
+      let foundNewChild = true;
+      while (foundNewChild) {
+        foundNewChild = false;
+        state.sources.forEach(source => {
+          if (idsToDelete.has(source.parentId) && !idsToDelete.has(source.id)) {
+            idsToDelete.add(source.id);
+            foundNewChild = true;
+          }
+        });
+      }
+    }
+    state.sources = state.sources.filter(source => !idsToDelete.has(source.id));
+    save();
+    return true;
   },
   pruneExpiredAlerts() {
     const now = Date.now();

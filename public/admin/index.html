@@ -31,6 +31,11 @@
   .preview{position:relative;background:#000;background-image:linear-gradient(45deg,#222 25%,transparent 25%),linear-gradient(-45deg,#222 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#222 75%),linear-gradient(-45deg,transparent 75%,#222 75%);background-size:16px 16px;background-position:0 0,0 8px,8px -8px,-8px 0;border-radius:10px;overflow:hidden;border:1px solid var(--border);}
   .pbox{position:absolute;border:1px dashed var(--accent2);cursor:move;display:flex;align-items:center;justify-content:center;font-size:10px;color:#fff;background:rgba(124,92,255,.15);user-select:none;}
   .pbox.selected{border-color:#fff;box-shadow:0 0 0 2px var(--accent);}
+  .resize-handle{display:none;position:absolute;width:9px;height:9px;background:#fff;border:1px solid var(--accent);border-radius:2px;z-index:2;}
+  .pbox.selected .resize-handle{display:block;}
+  .resize-handle.nw{left:-5px;top:-5px;cursor:nwse-resize}.resize-handle.n{left:calc(50% - 4px);top:-5px;cursor:ns-resize}.resize-handle.ne{right:-5px;top:-5px;cursor:nesw-resize}
+  .resize-handle.e{right:-5px;top:calc(50% - 4px);cursor:ew-resize}.resize-handle.se{right:-5px;bottom:-5px;cursor:nwse-resize}.resize-handle.s{left:calc(50% - 4px);bottom:-5px;cursor:ns-resize}
+  .resize-handle.sw{left:-5px;bottom:-5px;cursor:nesw-resize}.resize-handle.w{left:-5px;top:calc(50% - 4px);cursor:ew-resize}
   .src-item{border:1px solid var(--border);border-radius:10px;padding:10px;margin-bottom:8px;background:var(--panel2);}
   .src-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;}
   .src-name{font-size:13px;font-weight:600;}
@@ -38,6 +43,19 @@
   .grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:6px;}
   .muted{color:var(--muted);font-size:12px;}
   .empty{color:var(--muted);font-size:13px;padding:20px;text-align:center;}
+  .layer-row{display:flex;align-items:center;gap:5px;min-height:36px;padding:4px 6px;border-bottom:1px solid var(--border);}
+  .layer-row.folder{background:rgba(255,255,255,.035);}
+  .layer-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;}
+  .layer-kind{font-size:10px;color:var(--muted);}
+  .layer-actions{display:flex;gap:2px;}
+  .icon-btn{width:27px;height:26px;padding:0;background:transparent;border:1px solid transparent;color:var(--muted);font-size:15px;}
+  .icon-btn:hover{border-color:var(--border);color:var(--text);}
+  .icon-btn:disabled{opacity:.25;}
+  .layer-children{margin-left:16px;border-left:1px solid var(--border);}
+  .layer-settings{padding:8px 8px 8px 24px;background:rgba(0,0,0,.12);}
+  .layer-settings summary{color:var(--muted);font-size:11px;cursor:pointer;margin-bottom:8px;}
+  .folder-select{min-width:160px;}
+  #folderCreator[hidden]{display:none;}
 </style>
 </head>
 <body>
@@ -67,6 +85,7 @@
         <div class="tab" data-t="video">Анимация (видео)</div>
         <div class="tab" data-t="text">Текст</div>
         <div class="tab" data-t="alert">Алерт (донат)</div>
+        <div class="tab" data-t="iframe">iframe</div>
       </div>
       <div id="formHost"></div>
     </div>
@@ -77,7 +96,12 @@
       <div class="preview" id="preview" style="width:100%;aspect-ratio:1920/1080;"></div>
     </div>
     <div class="card">
-      <b style="font-size:13px;">Источники</b>
+      <div class="row" style="justify-content:space-between;"><b style="font-size:13px;">Слои</b><button id="addFolder" class="secondary">＋ Папка</button></div>
+      <div id="folderCreator" class="row" hidden style="margin-top:10px;">
+        <div class="field"><label for="folderName">Название папки</label><input id="folderName" type="text" placeholder="Например, CS Widgets"></div>
+        <button id="saveFolder">Создать</button><button id="cancelFolder" class="secondary">Отмена</button>
+      </div>
+      <p class="muted">Верхние элементы списка отображаются поверх нижних. Перемещай их стрелками.</p>
       <div id="list" style="margin-top:10px;"></div>
     </div>
   `;
@@ -85,6 +109,9 @@
   document.getElementById('copyBtn').onclick = () => navigator.clipboard?.writeText(overlayUrl).catch(()=>{});
 
   let activeTab = 'image';
+  let currentDocs = [];
+  let selectedId = null;
+  const collapsedFolders = new Set();
   const tabs = app.querySelectorAll('.tab');
   tabs.forEach(t => t.onclick = () => { tabs.forEach(x=>x.classList.remove('active')); t.classList.add('active'); activeTab = t.dataset.t; renderForm(); });
   renderForm();
@@ -109,6 +136,7 @@
           <div class="field"><label>Файл (${activeTab==='image'?'jpg/png/gif/webp':'mp4/webm'})</label><input type="file" id="fFile" accept="${activeTab==='image'?'image/*':'video/mp4,video/webm'}"></div>
           <div class="field"><label>Название</label><input type="text" id="fName" placeholder="напр. Логотип"></div>
         </div>
+        <div class="row" style="margin-top:8px;"><div class="field">${parentFolderField()}</div></div>
         <div class="row" style="margin-top:8px;"><button id="fAdd" disabled>Загрузить и добавить</button><span class="muted" id="fStatus"></span></div>`;
       const fileInput = document.getElementById('fFile'), addBtn = document.getElementById('fAdd');
       fileInput.onchange = () => addBtn.disabled = !fileInput.files[0];
@@ -119,7 +147,7 @@
           const up = await uploadFile(file);
           await api('/sources', { method:'POST', body: JSON.stringify({
             type: activeTab, url: up.url, name: document.getElementById('fName').value || file.name,
-            x:100,y:100,w:400,h: activeTab==='video'?225:300, rot:0, z: Date.now()%100000
+            parentId: selectedParentId(), x:100,y:100,w:400,h: activeTab==='video'?225:300, rot:0
           })});
           document.getElementById('fStatus').textContent = 'Добавлено ✓';
           fileInput.value=''; document.getElementById('fName').value='';
@@ -133,13 +161,14 @@
           <div class="field"><label>Цвет</label><input type="text" id="tColor" value="#ffffff"></div>
           <div class="field"><label>Размер шрифта</label><input type="number" id="tSize" value="36"></div>
         </div>
+        <div class="row" style="margin-top:8px;"><div class="field">${parentFolderField()}</div></div>
         <div class="row" style="margin-top:8px;"><button id="tAdd">Добавить текст</button></div>`;
       document.getElementById('tAdd').onclick = async () => {
         const text = document.getElementById('tText').value.trim(); if(!text) return;
         await api('/sources', { method:'POST', body: JSON.stringify({
           type:'text', text, color: document.getElementById('tColor').value||'#fff',
           fontSize: Number(document.getElementById('tSize').value)||36,
-          name:'Текст: '+text.slice(0,20), x:200,y:200,w:500,h:120,rot:0,z:Date.now()%100000
+          name:'Текст: '+text.slice(0,20), parentId:selectedParentId(), x:200,y:200,w:500,h:120,rot:0
         })});
         document.getElementById('tText').value='';
       };
@@ -150,6 +179,7 @@
           <div class="field"><label>Показывать, сек</label><input type="number" id="aDur" value="8"></div>
         </div>
         <div class="row" style="margin-top:8px;"><div class="field"><label>Картинка (опционально)</label><input type="file" id="aFile" accept="image/*"></div></div>
+        <div class="row" style="margin-top:8px;"><div class="field">${parentFolderField()}</div></div>
         <div class="row" style="margin-top:8px;"><button id="aAdd">Запустить алерт</button><span class="muted" id="aStatus"></span></div>`;
       document.getElementById('aAdd').onclick = async () => {
         const text = document.getElementById('aText').value.trim(); if(!text) return;
@@ -161,40 +191,112 @@
           const dur = (Number(document.getElementById('aDur').value)||8)*1000;
           await api('/sources', { method:'POST', body: JSON.stringify({
             type:'alert', text, imageUrl, color:'#fff', fontSize:40, bg:'rgba(20,20,30,.55)',
-            name:'Алерт: '+text.slice(0,20), x:660,y:80,w:600,h:220,rot:0,z:999999,
+            name:'Алерт: '+text.slice(0,20), parentId:selectedParentId(), x:660,y:80,w:600,h:220,rot:0,
             until: Date.now()+dur
           })});
           document.getElementById('aStatus').textContent = 'Запущен ✓';
           document.getElementById('aText').value='';
         }catch(e){ document.getElementById('aStatus').textContent = 'Ошибка: '+e.message; }
       };
+    } else if(activeTab==='iframe'){
+      host.innerHTML = `
+        <div class="row">
+          <div class="field" style="flex:2;"><label>URL страницы или виджета</label><input type="text" id="iUrl" placeholder="https://example.com/widget"></div>
+          <div class="field"><label>Название</label><input type="text" id="iName" placeholder="Например, чат"></div>
+        </div>
+        <div class="row" style="margin-top:8px;"><div class="field">${parentFolderField()}</div></div>
+        <div class="row" style="margin-top:8px;"><button id="iAdd">Добавить iframe</button><span class="muted" id="iStatus"></span></div>`;
+      document.getElementById('iAdd').onclick = async () => {
+        const url = document.getElementById('iUrl').value.trim();
+        try{
+          const parsed = new URL(url);
+          if(!['http:','https:'].includes(parsed.protocol)) throw new Error('URL должен начинаться с http:// или https://');
+          await api('/sources', { method:'POST', body: JSON.stringify({
+            type:'iframe', url:parsed.href, name:document.getElementById('iName').value.trim() || 'iframe',
+            parentId:selectedParentId(), x:100,y:100,w:500,h:300,rot:0
+          })});
+          document.getElementById('iStatus').textContent = 'Добавлено';
+          document.getElementById('iUrl').value='';
+        }catch(e){ document.getElementById('iStatus').textContent = 'Ошибка: '+e.message; }
+      };
     }
   }
+
+  function parentFolderField(){
+    const folders = currentDocs.filter(source => source.type === 'folder');
+    return `<label>Папка</label><select id="fParent"><option value="">Без папки</option>${folders.map(folder => `<option value="${escapeHtml(folder.id)}">${escapeHtml(folder.name || 'Папка')}</option>`).join('')}</select>`;
+  }
+  function selectedParentId(){ return document.getElementById('fParent')?.value || null; }
+  function escapeHtml(value){ return String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char])); }
 
   const listEl = document.getElementById('list');
   const previewEl = document.getElementById('preview');
   let dragging = null;
-  let currentDocs = [];
 
   async function refresh(){
     currentDocs = await api('/sources');
+    updateFolderSelect();
     if(!dragging) paintPreview(currentDocs);
     paintList(currentDocs);
+  }
+
+  function updateFolderSelect(){
+    const select = document.getElementById('fParent');
+    if(!select) return;
+    const selected = select.value;
+    select.innerHTML = `<option value="">Без папки</option>${currentDocs.filter(source => source.type === 'folder').map(folder => `<option value="${escapeHtml(folder.id)}">${escapeHtml(folder.name || 'Папка')}</option>`).join('')}`;
+    select.value = selected;
+  }
+
+  function orderedChildren(docs, parentId, descending){
+    return docs.filter(source => (source.parentId || null) === parentId).sort((a,b) => {
+      const difference = (Number(a.z) || 0) - (Number(b.z) || 0);
+      return descending ? -difference : difference;
+    });
+  }
+
+  function flattenForPreview(docs){
+    const output = [];
+    const visited = new Set();
+    function visit(parentId, inheritedVisible){
+      orderedChildren(docs, parentId, false).forEach(source => {
+        if(visited.has(source.id)) return;
+        visited.add(source.id);
+        const visible = inheritedVisible && source.visible !== false;
+        if(source.type === 'folder') visit(source.id, visible);
+        else output.push({source, visible});
+      });
+    }
+    visit(null, true);
+    return output;
   }
 
   function paintPreview(docs){
     previewEl.innerHTML = '';
     const rect = previewEl.getBoundingClientRect();
     const scale = rect.width/1920;
-    docs.slice().sort((a,b)=>(a.z||0)-(b.z||0)).forEach(s => {
+    flattenForPreview(docs).forEach(({source:s, visible}) => {
       const b = document.createElement('div');
-      b.className = 'pbox';
+      b.className = 'pbox' + (s.id === selectedId ? ' selected' : '');
+      b.style.opacity = visible ? '1' : '.3';
       b.style.left = (s.x||0)*scale+'px'; b.style.top = (s.y||0)*scale+'px';
       b.style.width = (s.w||300)*scale+'px'; b.style.height = (s.h||200)*scale+'px';
-      b.textContent = s.type==='image'?'🖼':s.type==='video'?'🎬':s.type==='alert'?'🔔':'𝐓';
+      b.textContent = s.type==='image'?'Фото':s.type==='video'?'Видео':s.type==='iframe'?'iframe':s.type==='alert'?'Алерт':'Текст';
+      ['nw','n','ne','e','se','s','sw','w'].forEach(direction => {
+        const handle = document.createElement('span');
+        handle.className = 'resize-handle ' + direction;
+        handle.dataset.resize = direction;
+        b.appendChild(handle);
+      });
       b.onpointerdown = (ev) => {
         ev.preventDefault();
-        dragging = { id:s.id, startX:ev.clientX, startY:ev.clientY, ox:s.x||0, oy:s.y||0, scale };
+        const direction = ev.target.closest('.resize-handle')?.dataset.resize;
+        selectedId = s.id;
+        dragging = {
+          id:s.id, mode:direction ? 'resize' : 'move', direction,
+          startX:ev.clientX, startY:ev.clientY, ox:Number(s.x)||0, oy:Number(s.y)||0,
+          ow:Number(s.w)||300, oh:Number(s.h)||200, scale
+        };
         b.classList.add('selected');
         window.addEventListener('pointermove', onMove);
         window.addEventListener('pointerup', onUp);
@@ -202,58 +304,138 @@
       previewEl.appendChild(b);
     });
   }
+
+  function gesturePatch(ev){
+    const dx=(ev.clientX-dragging.startX)/dragging.scale;
+    const dy=(ev.clientY-dragging.startY)/dragging.scale;
+    if(dragging.mode === 'move') return {x:Math.round(dragging.ox+dx),y:Math.round(dragging.oy+dy)};
+    const direction = dragging.direction;
+    let x=dragging.ox, y=dragging.oy, w=dragging.ow, h=dragging.oh;
+    if(direction.includes('e')) w=Math.max(20,dragging.ow+dx);
+    if(direction.includes('s')) h=Math.max(20,dragging.oh+dy);
+    if(direction.includes('w')){ w=Math.max(20,dragging.ow-dx); x=dragging.ox+dragging.ow-w; }
+    if(direction.includes('n')){ h=Math.max(20,dragging.oh-dy); y=dragging.oy+dragging.oh-h; }
+    return {x:Math.round(x),y:Math.round(y),w:Math.round(w),h:Math.round(h)};
+  }
+
   function onMove(ev){
     if(!dragging) return;
-    const dx=(ev.clientX-dragging.startX)/dragging.scale, dy=(ev.clientY-dragging.startY)/dragging.scale;
+    const patch = gesturePatch(ev);
     const box = previewEl.querySelector('.pbox.selected');
-    if(box){ box.style.left=((dragging.ox+dx)*dragging.scale)+'px'; box.style.top=((dragging.oy+dy)*dragging.scale)+'px'; }
+    if(box){
+      box.style.left=patch.x*dragging.scale+'px'; box.style.top=patch.y*dragging.scale+'px';
+      if(patch.w) box.style.width=patch.w*dragging.scale+'px';
+      if(patch.h) box.style.height=patch.h*dragging.scale+'px';
+    }
   }
   async function onUp(ev){
     if(!dragging) return;
-    const dx=(ev.clientX-dragging.startX)/dragging.scale, dy=(ev.clientY-dragging.startY)/dragging.scale;
-    const nx=Math.round(dragging.ox+dx), ny=Math.round(dragging.oy+dy);
+    const patch = gesturePatch(ev);
     const id = dragging.id;
     window.removeEventListener('pointermove', onMove);
     window.removeEventListener('pointerup', onUp);
     dragging = null;
-    await api('/sources/'+id, { method:'PATCH', body: JSON.stringify({ x:nx, y:ny }) });
+    await api('/sources/'+id, { method:'PATCH', body: JSON.stringify(patch) });
   }
 
   function paintList(docs){
     listEl.innerHTML = '';
-    if(!docs.length){ listEl.innerHTML = '<div class="empty">Пока нет источников — добавь выше.</div>'; return; }
-    docs.slice().sort((a,b)=>(a.z||0)-(b.z||0)).forEach(s => {
-      const it = document.createElement('div'); it.className='src-item';
-      it.innerHTML = `
-        <div class="src-head">
-          <div><span class="src-name">${s.name||s.type}</span><span class="tag">${s.type}</span></div>
-          <div class="row">
-            <label style="display:flex;gap:4px;align-items:center;margin:0;"><input type="checkbox" ${s.visible!==false?'checked':''} class="vis"> вкл</label>
-            <button class="secondary del">Удалить</button>
-          </div>
-        </div>
-        <div class="grid4">
-          <div><label>X</label><input type="number" class="fx" value="${s.x||0}"></div>
-          <div><label>Y</label><input type="number" class="fy" value="${s.y||0}"></div>
-          <div><label>W</label><input type="number" class="fw" value="${s.w||300}"></div>
-          <div><label>H</label><input type="number" class="fh" value="${s.h||200}"></div>
-        </div>
-        <div class="grid4">
-          <div><label>Поворот</label><input type="number" class="frot" value="${s.rot||0}"></div>
-          <div><label>Слой (z)</label><input type="number" class="fz" value="${s.z||0}"></div>
+    if(!docs.length){ listEl.innerHTML = '<div class="empty">Пока нет слоёв. Добавь элемент или создай папку.</div>'; return; }
+    const rendered = new Set();
+
+    function appendSource(source, siblings, depth, container){
+      if(rendered.has(source.id)) return;
+      rendered.add(source.id);
+      const folder = source.type === 'folder';
+      const index = siblings.findIndex(item => item.id === source.id);
+      const row = document.createElement('div');
+      row.className = 'layer-row' + (folder ? ' folder' : '') + (source.id === selectedId ? ' selected' : '');
+      row.style.paddingLeft = (6 + depth * 15) + 'px';
+      const canHaveChildren = folder;
+      row.innerHTML = `
+        ${canHaveChildren ? `<button class="icon-btn collapse" aria-label="${collapsedFolders.has(source.id)?'Раскрыть папку':'Свернуть папку'}">${collapsedFolders.has(source.id)?'▸':'▾'}</button>` : ''}
+        <span class="layer-name">${folder?'📁 ':''}${escapeHtml(source.name || source.type)}</span>
+        ${folder?'':'<span class="layer-kind">'+escapeHtml(source.type)+'</span>'}
+        <label style="display:flex;align-items:center;margin:0;" title="Видимость"><input type="checkbox" class="vis" ${source.visible!==false?'checked':''} aria-label="Видимость"></label>
+        <div class="layer-actions">
+          <button class="icon-btn move-up" aria-label="Поднять выше" title="Поднять выше" ${index===0?'disabled':''}>↑</button>
+          <button class="icon-btn move-down" aria-label="Опустить ниже" title="Опустить ниже" ${index===siblings.length-1?'disabled':''}>↓</button>
+          <button class="icon-btn delete" aria-label="Удалить" title="Удалить">×</button>
         </div>`;
-      const upd = (patch) => api('/sources/'+s.id, { method:'PATCH', body: JSON.stringify(patch) });
-      it.querySelector('.vis').onchange = e => upd({visible:e.target.checked});
-      it.querySelector('.del').onclick = () => api('/sources/'+s.id, { method:'DELETE' });
-      it.querySelector('.fx').onchange = e => upd({x:Number(e.target.value)||0});
-      it.querySelector('.fy').onchange = e => upd({y:Number(e.target.value)||0});
-      it.querySelector('.fw').onchange = e => upd({w:Number(e.target.value)||0});
-      it.querySelector('.fh').onchange = e => upd({h:Number(e.target.value)||0});
-      it.querySelector('.frot').onchange = e => upd({rot:Number(e.target.value)||0});
-      it.querySelector('.fz').onchange = e => upd({z:Number(e.target.value)||0});
-      listEl.appendChild(it);
-    });
+      container.appendChild(row);
+      const update = patch => api('/sources/'+source.id, { method:'PATCH', body:JSON.stringify(patch) });
+      row.querySelector('.vis').onchange = event => update({visible:event.target.checked});
+      row.querySelector('.delete').onclick = async () => {
+        if(folder && !confirm('Удалить папку вместе со всеми элементами внутри?')) return;
+        await api('/sources/'+source.id, {method:'DELETE'});
+      };
+      row.querySelector('.move-up').onclick = () => moveLayer(source, siblings, index, -1);
+      row.querySelector('.move-down').onclick = () => moveLayer(source, siblings, index, 1);
+      row.querySelector('.collapse')?.addEventListener('click', () => {
+        if(collapsedFolders.has(source.id)) collapsedFolders.delete(source.id);
+        else collapsedFolders.add(source.id);
+        paintList(currentDocs);
+      });
+      row.onclick = event => {
+        if(event.target.closest('button,input,label')) return;
+        selectedId = source.id;
+        paintPreview(currentDocs);
+        paintList(currentDocs);
+      };
+
+      if(folder){
+        const children = orderedChildren(docs, source.id, true);
+        if(children.length && !collapsedFolders.has(source.id)){
+          const childList = document.createElement('div'); childList.className='layer-children'; container.appendChild(childList);
+          children.forEach(child => appendSource(child, children, depth+1, childList));
+        }
+      } else {
+        const settings = document.createElement('details');
+        settings.className='layer-settings';
+        settings.innerHTML = `<summary>Положение и размер</summary><div class="grid4">
+          <div><label>X</label><input type="number" data-key="x" value="${Number(source.x)||0}"></div>
+          <div><label>Y</label><input type="number" data-key="y" value="${Number(source.y)||0}"></div>
+          <div><label>Ширина</label><input type="number" data-key="w" value="${Number(source.w)||300}"></div>
+          <div><label>Высота</label><input type="number" data-key="h" value="${Number(source.h)||200}"></div>
+        </div><div style="max-width:120px;margin-top:6px;"><label>Поворот</label><input type="number" data-key="rot" value="${Number(source.rot)||0}"></div>`;
+        settings.querySelectorAll('input').forEach(input => input.onchange = event => update({[event.target.dataset.key]:Number(event.target.value)||0}));
+        container.appendChild(settings);
+      }
+    }
+
+    function appendTree(parentId, depth){
+      const siblings = orderedChildren(docs, parentId, true);
+      siblings.forEach(source => appendSource(source, siblings, depth, listEl));
+    }
+    appendTree(null, 0);
+    docs.filter(source => !rendered.has(source.id)).forEach(source => appendSource(source, [source], 0, listEl));
   }
+
+  async function moveLayer(source, siblings, index, offset){
+    const next = index + offset;
+    if(next < 0 || next >= siblings.length) return;
+    const ids = siblings.map(item => item.id);
+    [ids[index],ids[next]] = [ids[next],ids[index]];
+    await api('/sources/order', {method:'PATCH',body:JSON.stringify({parentId:source.parentId||null,ids})});
+  }
+
+  const folderCreator = document.getElementById('folderCreator');
+  document.getElementById('addFolder').onclick = () => {
+    folderCreator.hidden = false;
+    document.getElementById('folderName').focus();
+  };
+  document.getElementById('cancelFolder').onclick = () => {
+    folderCreator.hidden = true;
+    document.getElementById('folderName').value = '';
+  };
+  document.getElementById('saveFolder').onclick = async () => {
+    const input = document.getElementById('folderName');
+    const name = input.value.trim();
+    if(!name) return input.focus();
+    await api('/sources', {method:'POST',body:JSON.stringify({type:'folder',name})});
+    input.value = '';
+    folderCreator.hidden = true;
+  };
 
   const socket = io({ path: '/socket.io/' });
   socket.on('sources:changed', refresh);

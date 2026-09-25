@@ -147,6 +147,13 @@ router.get('/auth/twitch/callback', async (req, res) => {
     res.json(s);
   });
 
+  admin.patch('/sources/order', (req, res) => {
+    const { parentId = null, ids } = req.body;
+    if (!store.reorderSources(parentId, ids)) return res.status(400).json({ error: 'invalid_layer_order' });
+    io.emit('sources:changed');
+    res.json(store.listSources());
+  });
+
   admin.patch('/sources/:id', (req, res) => {
     const s = store.updateSource(req.params.id, req.body);
     if (!s) return res.status(404).end();
