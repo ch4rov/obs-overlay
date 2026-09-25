@@ -19,7 +19,7 @@ const app = express();
 const server = http.createServer(app);
 const io = new Server(server, { path: '/socket.io/' });
 
-app.set('trust proxy', 1); // behind Nginx Proxy Manager
+app.set('trust proxy', true);
 app.use(express.json({ limit: '2mb' }));
 app.use(session({
   secret: process.env.SESSION_SECRET || 'dev-secret-change-me',

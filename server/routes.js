@@ -33,16 +33,20 @@ function buildRouter(io) {
     const state = auth.newState();
     req.session.oauthState = state;
     req.session.oauthRole = 'viewer';
-    res.redirect(twitch.authorizeUrl(state, { broadcaster: false }));
+    
+    req.session.save(() => {
+      res.redirect(twitch.authorizeUrl(state, { broadcaster: false }));
+    });
   });
 
-  // One-time flow: the channel owner runs this once so the app can read
-  // the moderator list on everyone else's behalf.
   router.get('/auth/twitch/connect-broadcaster', (req, res) => {
     const state = auth.newState();
     req.session.oauthState = state;
     req.session.oauthRole = 'broadcaster';
-    res.redirect(twitch.authorizeUrl(state, { broadcaster: true }));
+    
+    req.session.save(() => {
+      res.redirect(twitch.authorizeUrl(state, { broadcaster: true }));
+    });
   });
 
   router.get('/auth/twitch/callback', async (req, res) => {
