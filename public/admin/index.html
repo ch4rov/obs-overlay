@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>OBS Overlay — панель управления</title>
+<style>
+  :root{--bg:#0f1115;--panel:#171a21;--panel2:#1e222b;--border:#2a2f3a;--text:#e8e9ec;--muted:#8a8f9c;--accent:#7c5cff;--accent2:#00d1b2;--danger:#ff5c72;}
+  *{box-sizing:border-box;}
+  html,body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;}
+  #app{max-width:960px;margin:0 auto;padding:20px 16px 60px;}
+  h1{font-size:20px;margin:0 0 4px;}
+  .sub{color:var(--muted);font-size:13px;margin-bottom:18px;}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:16px;margin-bottom:16px;}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;}
+  .topbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;}
+  .who{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--muted);}
+  .who img{width:26px;height:26px;border-radius:50%;}
+  .tabs{display:flex;gap:6px;margin-bottom:12px;}
+  .tab{padding:7px 14px;border-radius:8px;background:var(--panel2);border:1px solid var(--border);cursor:pointer;font-size:13px;color:var(--muted);}
+  .tab.active{background:var(--accent);color:#fff;border-color:var(--accent);}
+  label{font-size:12px;color:var(--muted);display:block;margin-bottom:3px;}
+  input[type=text],input[type=number],select{background:var(--panel2);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:8px;font-size:13px;width:100%;}
+  input[type=file]{font-size:12px;color:var(--muted);}
+  .field{flex:1;min-width:110px;}
+  button{background:var(--accent);color:#fff;border:none;border-radius:8px;padding:9px 14px;font-size:13px;cursor:pointer;}
+  button.secondary{background:var(--panel2);border:1px solid var(--border);color:var(--text);}
+  button:disabled{opacity:.5;cursor:default;}
+  .urlbox{display:flex;gap:8px;align-items:center;}
+  .urlbox code{flex:1;background:var(--panel2);padding:8px 10px;border-radius:8px;font-size:12px;overflow:auto;white-space:nowrap;border:1px solid var(--border);}
+  .preview{position:relative;background:#000;background-image:linear-gradient(45deg,#222 25%,transparent 25%),linear-gradient(-45deg,#222 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#222 75%),linear-gradient(-45deg,transparent 75%,#222 75%);background-size:16px 16px;background-position:0 0,0 8px,8px -8px,-8px 0;border-radius:10px;overflow:hidden;border:1px solid var(--border);}
+  .pbox{position:absolute;border:1px dashed var(--accent2);cursor:move;display:flex;align-items:center;justify-content:center;font-size:10px;color:#fff;background:rgba(124,92,255,.15);user-select:none;}
+  .pbox.selected{border-color:#fff;box-shadow:0 0 0 2px var(--accent);}
+  .src-item{border:1px solid var(--border);border-radius:10px;padding:10px;margin-bottom:8px;background:var(--panel2);}
+  .src-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;}
+  .src-name{font-size:13px;font-weight:600;}
+  .tag{font-size:10px;color:var(--muted);border:1px solid var(--border);border-radius:6px;padding:1px 6px;margin-left:6px;}
+  .grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:6px;}
+  .muted{color:var(--muted);font-size:12px;}
+  .empty{color:var(--muted);font-size:13px;padding:20px;text-align:center;}
+</style>
+</head>
+<body>
+<div id="app">Загрузка…</div>
+<script src="/socket.io/socket.io.js"></script>
+<script>
+(async function(){
+  const app = document.getElementById('app');
+  const me = await fetch('/api/admin/me').then(r=>r.json()).catch(()=>null);
+  const cfg = await fetch('/api/config').then(r=>r.json()).catch(()=>({}));
+  const overlayUrl = 'https://' + (cfg.overlayHost || 'обновите OVERLAY_HOST в .env');
+
+  app.innerHTML = `
+    <div class="topbar">
+      <h1 style="margin:0;">Панель управления оверлеем</h1>
+      <div class="who">${me && me.avatar ? `<img src="${me.avatar}">` : ''}<span>${me ? me.name : ''}</span><a href="/auth/logout" style="color:var(--muted);">выйти</a></div>
+    </div>
+    <div class="sub">Холст 1920×1080. Добавь ссылку на оверлей ниже как Browser Source в OBS.</div>
+    <div class="card">
+      <label>Ссылка для OBS (Browser Source)</label>
+      <div class="urlbox"><code id="ourl">${overlayUrl}</code><button class="secondary" id="copyBtn">Копировать</button></div>
+      <p class="muted" style="margin:8px 0 0;">Если у канала ещё не подключён владелец (для проверки модераторов), сделайте это один раз: <a href="/auth/twitch/connect-broadcaster" style="color:var(--accent2);">подключить аккаунт владельца канала</a>.</p>
+    </div>
+    <div class="card">
+      <div class="tabs">
+        <div class="tab active" data-t="image">Фото/Гиф</div>
+        <div class="tab" data-t="video">Анимация (видео)</div>
+        <div class="tab" data-t="text">Текст</div>
+        <div class="tab" data-t="alert">Алерт (донат)</div>
+      </div>
+      <div id="formHost"></div>
+    </div>
+    <div class="card">
+      <div class="row" style="justify-content:space-between;margin-bottom:8px;">
+        <b style="font-size:13px;">Превью холста</b><span class="muted">перетаскивай источники мышью</span>
+      </div>
+      <div class="preview" id="preview" style="width:100%;aspect-ratio:1920/1080;"></div>
+    </div>
+    <div class="card">
+      <b style="font-size:13px;">Источники</b>
+      <div id="list" style="margin-top:10px;"></div>
+    </div>
+  `;
+
+  document.getElementById('copyBtn').onclick = () => navigator.clipboard?.writeText(overlayUrl).catch(()=>{});
+
+  let activeTab = 'image';
+  const tabs = app.querySelectorAll('.tab');
+  tabs.forEach(t => t.onclick = () => { tabs.forEach(x=>x.classList.remove('active')); t.classList.add('active'); activeTab = t.dataset.t; renderForm(); });
+  renderForm();
+
+  async function api(path, opts){
+    const res = await fetch('/api/admin'+path, { headers: {'Content-Type':'application/json'}, ...opts });
+    if(!res.ok) throw new Error('HTTP '+res.status);
+    return res.status===204 ? null : res.json();
+  }
+  async function uploadFile(file){
+    const fd = new FormData(); fd.append('file', file);
+    const res = await fetch('/api/admin/upload', { method:'POST', body: fd });
+    if(!res.ok) throw new Error((await res.json()).error || 'upload_failed');
+    return res.json();
+  }
+
+  function renderForm(){
+    const host = document.getElementById('formHost');
+    if(activeTab==='image' || activeTab==='video'){
+      host.innerHTML = `
+        <div class="row">
+          <div class="field"><label>Файл (${activeTab==='image'?'jpg/png/gif/webp':'mp4/webm'})</label><input type="file" id="fFile" accept="${activeTab==='image'?'image/*':'video/mp4,video/webm'}"></div>
+          <div class="field"><label>Название</label><input type="text" id="fName" placeholder="напр. Логотип"></div>
+        </div>
+        <div class="row" style="margin-top:8px;"><button id="fAdd" disabled>Загрузить и добавить</button><span class="muted" id="fStatus"></span></div>`;
+      const fileInput = document.getElementById('fFile'), addBtn = document.getElementById('fAdd');
+      fileInput.onchange = () => addBtn.disabled = !fileInput.files[0];
+      addBtn.onclick = async () => {
+        const file = fileInput.files[0]; if(!file) return;
+        addBtn.disabled = true; document.getElementById('fStatus').textContent = 'Загрузка…';
+        try{
+          const up = await uploadFile(file);
+          await api('/sources', { method:'POST', body: JSON.stringify({
+            type: activeTab, url: up.url, name: document.getElementById('fName').value || file.name,
+            x:100,y:100,w:400,h: activeTab==='video'?225:300, rot:0, z: Date.now()%100000
+          })});
+          document.getElementById('fStatus').textContent = 'Добавлено ✓';
+          fileInput.value=''; document.getElementById('fName').value='';
+        }catch(e){ document.getElementById('fStatus').textContent = 'Ошибка: '+e.message; }
+        addBtn.disabled = false;
+      };
+    } else if(activeTab==='text'){
+      host.innerHTML = `
+        <div class="row">
+          <div class="field" style="flex:2;"><label>Текст</label><input type="text" id="tText" placeholder="Напр. !команды"></div>
+          <div class="field"><label>Цвет</label><input type="text" id="tColor" value="#ffffff"></div>
+          <div class="field"><label>Размер шрифта</label><input type="number" id="tSize" value="36"></div>
+        </div>
+        <div class="row" style="margin-top:8px;"><button id="tAdd">Добавить текст</button></div>`;
+      document.getElementById('tAdd').onclick = async () => {
+        const text = document.getElementById('tText').value.trim(); if(!text) return;
+        await api('/sources', { method:'POST', body: JSON.stringify({
+          type:'text', text, color: document.getElementById('tColor').value||'#fff',
+          fontSize: Number(document.getElementById('tSize').value)||36,
+          name:'Текст: '+text.slice(0,20), x:200,y:200,w:500,h:120,rot:0,z:Date.now()%100000
+        })});
+        document.getElementById('tText').value='';
+      };
+    } else if(activeTab==='alert'){
+      host.innerHTML = `
+        <div class="row">
+          <div class="field" style="flex:2;"><label>Текст алерта</label><input type="text" id="aText" placeholder="Иван задонатил 100₽!"></div>
+          <div class="field"><label>Показывать, сек</label><input type="number" id="aDur" value="8"></div>
+        </div>
+        <div class="row" style="margin-top:8px;"><div class="field"><label>Картинка (опционально)</label><input type="file" id="aFile" accept="image/*"></div></div>
+        <div class="row" style="margin-top:8px;"><button id="aAdd">Запустить алерт</button><span class="muted" id="aStatus"></span></div>`;
+      document.getElementById('aAdd').onclick = async () => {
+        const text = document.getElementById('aText').value.trim(); if(!text) return;
+        document.getElementById('aStatus').textContent = 'Запуск…';
+        try{
+          let imageUrl = null;
+          const f = document.getElementById('aFile').files[0];
+          if(f){ const up = await uploadFile(f); imageUrl = up.url; }
+          const dur = (Number(document.getElementById('aDur').value)||8)*1000;
+          await api('/sources', { method:'POST', body: JSON.stringify({
+            type:'alert', text, imageUrl, color:'#fff', fontSize:40, bg:'rgba(20,20,30,.55)',
+            name:'Алерт: '+text.slice(0,20), x:660,y:80,w:600,h:220,rot:0,z:999999,
+            until: Date.now()+dur
+          })});
+          document.getElementById('aStatus').textContent = 'Запущен ✓';
+          document.getElementById('aText').value='';
+        }catch(e){ document.getElementById('aStatus').textContent = 'Ошибка: '+e.message; }
+      };
+    }
+  }
+
+  const listEl = document.getElementById('list');
+  const previewEl = document.getElementById('preview');
+  let dragging = null;
+  let currentDocs = [];
+
+  async function refresh(){
+    currentDocs = await api('/sources');
+    if(!dragging) paintPreview(currentDocs);
+    paintList(currentDocs);
+  }
+
+  function paintPreview(docs){
+    previewEl.innerHTML = '';
+    const rect = previewEl.getBoundingClientRect();
+    const scale = rect.width/1920;
+    docs.slice().sort((a,b)=>(a.z||0)-(b.z||0)).forEach(s => {
+      const b = document.createElement('div');
+      b.className = 'pbox';
+      b.style.left = (s.x||0)*scale+'px'; b.style.top = (s.y||0)*scale+'px';
+      b.style.width = (s.w||300)*scale+'px'; b.style.height = (s.h||200)*scale+'px';
+      b.textContent = s.type==='image'?'🖼':s.type==='video'?'🎬':s.type==='alert'?'🔔':'𝐓';
+      b.onpointerdown = (ev) => {
+        ev.preventDefault();
+        dragging = { id:s.id, startX:ev.clientX, startY:ev.clientY, ox:s.x||0, oy:s.y||0, scale };
+        b.classList.add('selected');
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+      };
+      previewEl.appendChild(b);
+    });
+  }
+  function onMove(ev){
+    if(!dragging) return;
+    const dx=(ev.clientX-dragging.startX)/dragging.scale, dy=(ev.clientY-dragging.startY)/dragging.scale;
+    const box = previewEl.querySelector('.pbox.selected');
+    if(box){ box.style.left=((dragging.ox+dx)*dragging.scale)+'px'; box.style.top=((dragging.oy+dy)*dragging.scale)+'px'; }
+  }
+  async function onUp(ev){
+    if(!dragging) return;
+    const dx=(ev.clientX-dragging.startX)/dragging.scale, dy=(ev.clientY-dragging.startY)/dragging.scale;
+    const nx=Math.round(dragging.ox+dx), ny=Math.round(dragging.oy+dy);
+    const id = dragging.id;
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    dragging = null;
+    await api('/sources/'+id, { method:'PATCH', body: JSON.stringify({ x:nx, y:ny }) });
+  }
+
+  function paintList(docs){
+    listEl.innerHTML = '';
+    if(!docs.length){ listEl.innerHTML = '<div class="empty">Пока нет источников — добавь выше.</div>'; return; }
+    docs.slice().sort((a,b)=>(a.z||0)-(b.z||0)).forEach(s => {
+      const it = document.createElement('div'); it.className='src-item';
+      it.innerHTML = `
+        <div class="src-head">
+          <div><span class="src-name">${s.name||s.type}</span><span class="tag">${s.type}</span></div>
+          <div class="row">
+            <label style="display:flex;gap:4px;align-items:center;margin:0;"><input type="checkbox" ${s.visible!==false?'checked':''} class="vis"> вкл</label>
+            <button class="secondary del">Удалить</button>
+          </div>
+        </div>
+        <div class="grid4">
+          <div><label>X</label><input type="number" class="fx" value="${s.x||0}"></div>
+          <div><label>Y</label><input type="number" class="fy" value="${s.y||0}"></div>
+          <div><label>W</label><input type="number" class="fw" value="${s.w||300}"></div>
+          <div><label>H</label><input type="number" class="fh" value="${s.h||200}"></div>
+        </div>
+        <div class="grid4">
+          <div><label>Поворот</label><input type="number" class="frot" value="${s.rot||0}"></div>
+          <div><label>Слой (z)</label><input type="number" class="fz" value="${s.z||0}"></div>
+        </div>`;
+      const upd = (patch) => api('/sources/'+s.id, { method:'PATCH', body: JSON.stringify(patch) });
+      it.querySelector('.vis').onchange = e => upd({visible:e.target.checked});
+      it.querySelector('.del').onclick = () => api('/sources/'+s.id, { method:'DELETE' });
+      it.querySelector('.fx').onchange = e => upd({x:Number(e.target.value)||0});
+      it.querySelector('.fy').onchange = e => upd({y:Number(e.target.value)||0});
+      it.querySelector('.fw').onchange = e => upd({w:Number(e.target.value)||0});
+      it.querySelector('.fh').onchange = e => upd({h:Number(e.target.value)||0});
+      it.querySelector('.frot').onchange = e => upd({rot:Number(e.target.value)||0});
+      it.querySelector('.fz').onchange = e => upd({z:Number(e.target.value)||0});
+      listEl.appendChild(it);
+    });
+  }
+
+  const socket = io({ path: '/socket.io/' });
+  socket.on('sources:changed', refresh);
+  refresh();
+})();
+</script>
+</body>
+</html>

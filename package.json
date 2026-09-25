@@ -1,0 +1,20 @@
+{
+  "name": "obs-overlay",
+  "version": "1.0.0",
+  "description": "Self-hosted OBS overlay + control panel with Twitch-moderator auth",
+  "main": "server/index.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node server/index.js"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "express-session": "^1.18.0",
+    "multer": "^1.4.5-lts.1",
+    "socket.io": "^4.7.5"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

@@ -1,0 +1,18 @@
+services:
+  obs-overlay:
+    build: .
+    image: obs-overlay:latest
+    container_name: obs-overlay
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - ./data:/app/data
+    networks:
+      - proxy_net
+    # No ports: published to the outside world by Nginx Proxy Manager,
+    # which talks to this container over proxy_net on port 3000.
+
+networks:
+  proxy_net:
+    external: true

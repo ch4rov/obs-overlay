@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Overlay</title>
+<style>
+  html,body{margin:0;padding:0;background:transparent;overflow:hidden;width:1920px;height:1080px;}
+  #stage{position:relative;width:1920px;height:1080px;}
+  .src{position:absolute;}
+  .src img,.src video{width:100%;height:100%;object-fit:contain;display:block;}
+  .src.txt{display:flex;align-items:center;justify-content:center;flex-direction:column;font-family:Arial,sans-serif;font-weight:700;text-align:center;text-shadow:0 2px 10px rgba(0,0,0,.65);}
+  .src.txt img{max-width:70%;max-height:50%;object-fit:contain;margin-bottom:6px;width:auto;height:auto;}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const stage = document.getElementById('stage');
+
+async function load(){
+  const res = await fetch('/api/public/sources', { cache: 'no-store' });
+  const sources = await res.json();
+  paint(sources);
+}
+
+function paint(sources){
+  const now = Date.now();
+  stage.innerHTML = '';
+  sources
+    .filter(s => s.visible !== false && !(s.type === 'alert' && s.until && now > s.until))
+    .sort((a,b) => (a.z||0) - (b.z||0))
+    .forEach(s => stage.appendChild(el(s)));
+}
+
+function el(s){
+  const d = document.createElement('div');
+  d.className = 'src' + (s.type==='text'||s.type==='alert' ? ' txt' : '');
+  d.style.left = (s.x||0)+'px'; d.style.top = (s.y||0)+'px';
+  d.style.width = (s.w||300)+'px'; d.style.height = (s.h||200)+'px';
+  d.style.transform = 'rotate('+(s.rot||0)+'deg)';
+  if(s.type === 'image'){
+    const img = document.createElement('img'); img.src = s.url; d.appendChild(img);
+  } else if(s.type === 'video'){
+    const v = document.createElement('video'); v.src = s.url; v.autoplay = true; v.loop = true; v.muted = true; v.playsInline = true; d.appendChild(v);
+  } else {
+    d.style.color = s.color || '#fff';
+    d.style.fontSize = (s.fontSize||36)+'px';
+    if(s.bg){ d.style.background = s.bg; d.style.borderRadius = '14px'; d.style.padding='10px'; }
+    if(s.type === 'alert' && s.imageUrl){ const img = document.createElement('img'); img.src = s.imageUrl; d.appendChild(img); }
+    const t = document.createElement('div'); t.textContent = s.text || ''; d.appendChild(t);
+  }
+  return d;
+}
+
+const socket = io({ path: '/socket.io/' });
+socket.on('sources:changed', load);
+load();
+setInterval(load, 5000); // safety net if a socket event is missed, and to expire timed alerts
+</script>
+</body>
+</html>

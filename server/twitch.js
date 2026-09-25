@@ -1,0 +1,97 @@
+// Thin wrapper around the bits of Twitch's OAuth + Helix API this app needs.
+// Docs: https://dev.twitch.tv/docs/authentication/ and
+//       https://dev.twitch.tv/docs/api/reference/#get-moderators
+
+const CLIENT_ID = process.env.TWITCH_CLIENT_ID;
+const CLIENT_SECRET = process.env.TWITCH_CLIENT_SECRET;
+const CALLBACK_URL = process.env.TWITCH_CALLBACK_URL;
+const MOD_SCOPE = process.env.TWITCH_MOD_SCOPE || 'moderation:read';
+
+function authorizeUrl(state, { broadcaster = false } = {}) {
+  const scope = broadcaster ? MOD_SCOPE : ''; // moderator/viewer logins only need identity
+  const params = new URLSearchParams({
+    client_id: CLIENT_ID,
+    redirect_uri: CALLBACK_URL,
+    response_type: 'code',
+    scope,
+    state,
+    force_verify: 'true'
+  });
+  return `https://id.twitch.tv/oauth2/authorize?${params.toString()}`;
+}
+
+async function exchangeCode(code) {
+  const params = new URLSearchParams({
+    client_id: CLIENT_ID,
+    client_secret: CLIENT_SECRET,
+    code,
+    grant_type: 'authorization_code',
+    redirect_uri: CALLBACK_URL
+  });
+  const res = await fetch('https://id.twitch.tv/oauth2/token', { method: 'POST', body: params });
+  if (!res.ok) throw new Error(`twitch token exchange failed: ${res.status} ${await res.text()}`);
+  return res.json(); // { access_token, refresh_token, expires_in, scope, token_type }
+}
+
+async function refreshToken(refresh_token) {
+  const params = new URLSearchParams({
+    client_id: CLIENT_ID,
+    client_secret: CLIENT_SECRET,
+    grant_type: 'refresh_token',
+    refresh_token
+  });
+  const res = await fetch('https://id.twitch.tv/oauth2/token', { method: 'POST', body: params });
+  if (!res.ok) throw new Error(`twitch token refresh failed: ${res.status} ${await res.text()}`);
+  return res.json();
+}
+
+async function getMe(access_token) {
+  const res = await fetch('https://api.twitch.tv/helix/users', {
+    headers: { Authorization: `Bearer ${access_token}`, 'Client-Id': CLIENT_ID }
+  });
+  if (!res.ok) throw new Error(`twitch get user failed: ${res.status} ${await res.text()}`);
+  const { data } = await res.json();
+  return data[0]; // { id, login, display_name, profile_image_url, ... }
+}
+
+async function getUserByLogin(login, appToken) {
+  const res = await fetch(`https://api.twitch.tv/helix/users?login=${encodeURIComponent(login)}`, {
+    headers: { Authorization: `Bearer ${appToken}`, 'Client-Id': CLIENT_ID }
+  });
+  if (!res.ok) throw new Error(`twitch get user by login failed: ${res.status} ${await res.text()}`);
+  const { data } = await res.json();
+  return data[0];
+}
+
+async function getAppToken() {
+  const params = new URLSearchParams({
+    client_id: CLIENT_ID,
+    client_secret: CLIENT_SECRET,
+    grant_type: 'client_credentials'
+  });
+  const res = await fetch('https://id.twitch.tv/oauth2/token', { method: 'POST', body: params });
+  if (!res.ok) throw new Error(`twitch app token failed: ${res.status} ${await res.text()}`);
+  const json = await res.json();
+  return json.access_token;
+}
+
+// Requires an access token belonging to the broadcaster with the
+// moderation-read scope. Returns the full moderator list (paginated).
+async function getModerators(broadcaster_id, broadcaster_access_token) {
+  let all = [];
+  let cursor = null;
+  do {
+    const params = new URLSearchParams({ broadcaster_id, first: '100' });
+    if (cursor) params.set('after', cursor);
+    const res = await fetch(`https://api.twitch.tv/helix/moderation/moderators?${params}`, {
+      headers: { Authorization: `Bearer ${broadcaster_access_token}`, 'Client-Id': CLIENT_ID }
+    });
+    if (!res.ok) throw new Error(`twitch get moderators failed: ${res.status} ${await res.text()}`);
+    const json = await res.json();
+    all = all.concat(json.data);
+    cursor = json.pagination && json.pagination.cursor;
+  } while (cursor);
+  return all; // [{ user_id, user_login, user_name }, ...]
+}
+
+module.exports = { authorizeUrl, exchangeCode, refreshToken, getMe, getUserByLogin, getAppToken, getModerators };
