@@ -38,6 +38,7 @@ cp .env.example .env
 - `TWITCH_CALLBACK_URL=https://obs-overlay.ch4rov.pl/auth/twitch/callback`
 - `TWITCH_BROADCASTER_LOGIN` — твой Twitch-логин (канала)
 - `SESSION_SECRET` — `openssl rand -hex 32`
+- `ADMIN_PASSWORD` — необязательный временный пароль для входа в админку без Twitch. Задай длинный уникальный пароль и удали его после тестирования.
 
 ## 3. Docker network с Nginx Proxy Manager
 

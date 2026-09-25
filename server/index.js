@@ -21,6 +21,7 @@ const io = new Server(server, { path: '/socket.io/' });
 
 app.set('trust proxy', true);
 app.use(express.json({ limit: '2mb' }));
+app.use(express.urlencoded({ extended: false }));
 app.use(session({
   secret: process.env.SESSION_SECRET || 'dev-secret-change-me',
   resave: false,

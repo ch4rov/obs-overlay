@@ -26,7 +26,28 @@ function buildRouter(io) {
 
   // ---------- auth ----------
   router.get('/login', (req, res) => {
-    res.send(loginPageHtml());
+    res.send(loginPageHtml(req.query.error === '1'));
+  });
+
+  router.post('/auth/password', (req, res, next) => {
+    const configuredPassword = process.env.ADMIN_PASSWORD;
+    if (!configuredPassword) return res.sendStatus(404);
+
+    const submittedHash = crypto.createHash('sha256').update(String(req.body.password || '')).digest();
+    const configuredHash = crypto.createHash('sha256').update(configuredPassword).digest();
+    if (!crypto.timingSafeEqual(submittedHash, configuredHash)) {
+      return res.redirect(303, '/login?error=1');
+    }
+
+    req.session.regenerate((err) => {
+      if (err) return next(err);
+      req.session.user = { id: 'password-admin', login: 'admin', name: 'Администратор', avatar: '' };
+      req.session.isMod = true;
+      req.session.save((saveError) => {
+        if (saveError) return next(saveError);
+        res.redirect('/');
+      });
+    });
   });
 
   router.get('/auth/twitch/login', (req, res) => {
@@ -163,15 +184,27 @@ router.get('/auth/twitch/callback', async (req, res) => {
   return router;
 }
 
-function loginPageHtml() {
+function loginPageHtml(hasLoginError) {
+  const loginHint = process.env.ADMIN_PASSWORD
+    ? 'Войдите через Twitch (доступ для модераторов) или используйте временный пароль.'
+    : 'Войдите через Twitch, чтобы попасть в панель (доступ только у модераторов канала).';
+  const passwordLogin = process.env.ADMIN_PASSWORD
+    ? `<form method="post" action="/auth/password">
+      <label for="password">Временный пароль</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required>
+      <button class="btn" type="submit">Войти по паролю</button>
+    </form>${hasLoginError ? '<p class="error">Неверный пароль.</p>' : ''}`
+    : '';
+
   return `<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8">
   <title>Вход</title><meta name="viewport" content="width=device-width,initial-scale=1">
   <style>body{background:#0f1115;color:#e8e9ec;font-family:Arial,sans-serif;display:flex;height:100vh;align-items:center;justify-content:center;margin:0}
-  a.btn{background:#9147ff;color:#fff;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:600}
-  .box{text-align:center}p{color:#8a8f9c;font-size:13px}</style></head>
+  a.btn,.btn{display:inline-block;background:#9147ff;color:#fff;padding:12px 22px;border:0;border-radius:8px;text-decoration:none;font-weight:600;font-size:14px;cursor:pointer}
+  .box{text-align:center;max-width:360px;padding:24px}p{color:#8a8f9c;font-size:13px}form{display:grid;gap:10px;margin-top:24px;text-align:left}
+  input{padding:12px;background:#20232b;border:1px solid #454956;border-radius:6px;color:#fff;font-size:16px}.error{color:#ff7777}</style></head>
   <body><div class="box"><h2>Панель оверлея</h2>
-  <p>Войдите через Twitch, чтобы попасть в панель (доступ только у модераторов канала).</p>
-  <a class="btn" href="/auth/twitch/login">Войти через Twitch</a></div></body></html>`;
+  <p>${loginHint}</p>
+  <a class="btn" href="/auth/twitch/login">Войти через Twitch</a>${passwordLogin}</div></body></html>`;
 }
 
 module.exports = buildRouter;
