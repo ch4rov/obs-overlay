@@ -1,7 +1,6 @@
 services:
   obs-overlay:
     build: .
-    image: obs-overlay:latest
     container_name: obs-overlay
     restart: unless-stopped
     environment:
