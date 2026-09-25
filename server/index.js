@@ -25,7 +25,12 @@ app.use(session({
   secret: process.env.SESSION_SECRET || 'dev-secret-change-me',
   resave: false,
   saveUninitialized: false,
-  cookie: { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', maxAge: 30 * 24 * 3600 * 1000 }
+  cookie: { 
+    httpOnly: true, 
+    secure: false, 
+    sameSite: 'lax', 
+    maxAge: 30 * 24 * 3600 * 1000 
+  }
 }));
 
 // which "site" is this request for: overlay (public, no auth) or admin (moderators)
