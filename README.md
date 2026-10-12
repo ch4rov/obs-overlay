@@ -97,6 +97,17 @@ docker compose -f docker-compose.yml -f docker-compose.proxy.yml up -d --build
 Proxy Manager. В продакшене порт на хост не публикуется: NPM обращается к
 `obs-overlay:3000` напрямую по `proxy_net`.
 
+### HTTPS и security headers
+
+Если DNS проксируется Cloudflare, оставь `Force SSL` в Nginx Proxy Manager
+выключенным и включи `Always Use HTTPS` в **Cloudflare → SSL/TLS → Edge
+Certificates**: редирект произойдёт на edge, до обращения к контейнеру, и не
+создаст петлю с origin-прокси. В том же разделе включай HSTS только после
+проверки HTTPS: сначала `max-age` на 1 месяц, без `includeSubDomains` и без
+preload. Не добавляй CSP в NPM или Cloudflare Transform Rules: приложение
+уже выдаёт отдельные CSP для закрытой панели и публичного оверлея, сохраняя
+поддержку Twitch, YouTube, DonationAlerts и пользовательских iframe.
+
 После первого входа под владельцем канала нажми «подключить аккаунт
 владельца канала». Сервер получает скоуп `moderation:read`, регулярно читает
 список модераторов Twitch и разрешает им обычный Twitch-вход. Владелец всегда

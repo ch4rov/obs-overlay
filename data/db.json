@@ -150,5 +150,12 @@
     }
   ],
   "activeProfileId": "default",
-  "broadcasterToken": null
+  "broadcasterToken": null,
+  "settings": {
+    "setupCompleted": true,
+    "broadcasterLogin": "ch4rov",
+    "twitchClientId": "44e2gdcasa98d7johxcalrko40g9ac",
+    "twitchClientSecret": "79G5RdF4ooGmnp4p.n7Tjkgft_SjR8G5DNX41DA.G3Px43Yj254cA8c9rru3ivhBC0dwW7AJRe208hXx",
+    "temporaryPassword": ""
+  }
 }

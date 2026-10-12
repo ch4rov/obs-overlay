@@ -47,18 +47,31 @@ app.use((req, res, next) => {
   // query marker wins and the bare address remains the admin panel.
   req.isOverlayCtx = req.query.overlay !== undefined || (OVERLAY_HOST && hostname === OVERLAY_HOST && hostname !== ADMIN_HOST);
   res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
+  res.setHeader('X-Download-Options', 'noopen');
+  res.setHeader('Origin-Agent-Cluster', '?1');
+  // The control panel and the public overlay do not need cross-window access
+  // to other origins. Do not enable COEP here: third-party Twitch, YouTube,
+  // donation and custom iframe widgets intentionally remain supported.
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  // The public overlay is intentionally embedded by the panel on the sibling
+  // admin subdomain for the program monitor. The panel itself never is.
+  res.setHeader('Cross-Origin-Resource-Policy', req.isOverlayCtx ? 'cross-origin' : 'same-origin');
   // Embedded YouTube/Twitch players need the parent origin to validate the
   // embed. This standard policy shares only scheme + host cross-origin, never
   // the full admin/overlay URL.
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   if (req.isOverlayCtx) {
-    res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data: https:; media-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:; frame-src http: https:; object-src 'none'; base-uri 'none'");
+    // Browser Source is top-level, so frame-ancestors does not affect OBS.
+    // frame-src remains deliberately broad because the owner may add a
+    // legitimate third-party widget. The source itself is server-validated.
+    res.setHeader('Content-Security-Policy', `default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'self' https://${ADMIN_HOST}; form-action 'none'; img-src 'self' data: blob: https:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:; frame-src http: https:; worker-src 'self' blob:`);
   } else {
     res.setHeader('X-Frame-Options', 'DENY');
     // Moderators can add iframe widgets, so the editor preview must be able
     // to render the same HTTPS/HTTP frames as the public overlay.
-    res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:; frame-src http: https:; object-src 'none'; base-uri 'self'; form-action 'self'");
+    res.setHeader('Content-Security-Policy', "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data: blob: https:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:; frame-src http: https:; worker-src 'self' blob:");
   }
   next();
 });

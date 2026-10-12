@@ -77,7 +77,14 @@ class ObsPreview {
       const socket = new WebSocket(this.url, { handshakeTimeout: 8_000 });
       this.socket = socket;
       socket.on('message', data => this.handleMessage(data.toString()));
-      socket.on('error', error => { this.error = `OBS: ${error.message}`; });
+      socket.on('error', error => {
+        // Never surface a stale frame as a live program monitor after OBS has
+        // gone away. The admin UI can then clearly render its offline state.
+        this.connected = false;
+        this.latest = null;
+        this.updatedAt = null;
+        this.error = `OBS: ${error.message}`;
+      });
       socket.on('close', () => this.disconnect());
     } catch (error) {
       this.error = `OBS: ${error.message}`;
@@ -88,6 +95,8 @@ class ObsPreview {
   disconnect() {
     this.connected = false;
     this.inFlight = false;
+    this.latest = null;
+    this.updatedAt = null;
     this.socket = null;
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
@@ -130,6 +139,8 @@ class ObsPreview {
       this.inFlight = false;
       if (message.d?.requestType !== 'GetSourceScreenshot') return;
       if (!message.d?.requestStatus?.result) {
+        this.latest = null;
+        this.updatedAt = null;
         this.error = 'OBS: не удалось получить кадр сцены';
         return;
       }
