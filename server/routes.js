@@ -83,7 +83,7 @@ function buildRouter(io, obsPreview) {
 
   router.get('/login', (req, res) => {
     if (store.isSetupRequired()) return res.redirect('/setup');
-    res.send(loginPageHtml(req.query.error === '1', req.query.setup === '1'));
+    res.send(loginPageHtml(req.query.error === '1', req.query.setup === '1', req.query.reason === 'access_revoked'));
   });
 
   router.post('/auth/password', (req, res, next) => {
@@ -97,6 +97,7 @@ function buildRouter(io, obsPreview) {
       if (err) return next(err);
       req.session.user = { id: 'password-admin', login: 'admin', name: 'Администратор', avatar: '' };
       req.session.isMod = true;
+      req.session.moderationCheckedAt = Date.now();
       req.session.save((saveError) => {
         if (saveError) return next(saveError);
         res.redirect('/');
@@ -157,12 +158,14 @@ function buildRouter(io, obsPreview) {
         });
         req.session.user = { id: me.id, login: me.login, name: me.display_name, avatar: me.profile_image_url };
         req.session.isMod = true;
+        req.session.moderationCheckedAt = Date.now();
         return res.redirect('/?broadcaster_connected=1');
       }
 
       req.session.user = { id: me.id, login: me.login, name: me.display_name, avatar: me.profile_image_url };
       try {
-        req.session.isMod = await auth.isModerator(me);
+        req.session.isMod = await auth.isModerator(me, { forceRefresh: true });
+        req.session.moderationCheckedAt = Date.now();
       } catch (e) {
         if (e.code === 'broadcaster_not_connected') {
           return res.status(503).send('Панель ещё не готова: владелец канала должен один раз авторизоваться.');
@@ -182,9 +185,16 @@ function buildRouter(io, obsPreview) {
 
   // ---------- admin API (moderators only) ----------
   const admin = express.Router();
-  admin.use(auth.requireModerator);
+  // Every full page load calls this endpoint first. It deliberately bypasses
+  // the one-minute shared Twitch cache, so a revoked account cannot restore
+  // an old session by simply refreshing the browser.
+  admin.get('/me', auth.requireFreshModerator, (req, res) => res.json({ ...req.session.user, isOwner: auth.isOwner(req) }));
 
-  admin.get('/me', (req, res) => res.json({ ...req.session.user, isOwner: auth.isOwner(req) }));
+  // The client pings this endpoint every minute while the panel is open.
+  // Other protected requests use the same server-side 60-second check too.
+  admin.get('/session', auth.requireModerator, (req, res) => res.json({ ok: true, checkedAt: req.session.moderationCheckedAt || Date.now() }));
+
+  admin.use(auth.requireModerator);
 
   admin.get('/owner-settings', auth.requireOwner, (req, res) => res.json(store.publicSettings()));
   admin.patch('/owner-settings', auth.requireOwner, (req, res) => {
@@ -412,7 +422,7 @@ function sendInputError(res, error) {
   return res.status(500).json({ error: 'internal_error' });
 }
 
-function loginPageHtml(hasLoginError, justConfigured = false) {
+function loginPageHtml(hasLoginError, justConfigured = false, accessRevoked = false) {
   const hasTemporaryPassword = store.publicSettings().temporaryPasswordConfigured;
   const loginHint = hasTemporaryPassword
     ? 'Войдите через Twitch (доступ для модераторов) или используйте временный пароль.'
@@ -432,7 +442,7 @@ function loginPageHtml(hasLoginError, justConfigured = false) {
   .box{text-align:center;max-width:360px;padding:24px}p{color:#8a8f9c;font-size:13px}form{display:grid;gap:10px;margin-top:24px;text-align:left}
   input{padding:12px;background:#20232b;border:1px solid #454956;border-radius:6px;color:#fff;font-size:16px}.error{color:#ff7777}</style></head>
   <body><div class="box"><h2>Панель оверлея</h2>
-  <p>${loginHint}</p>${justConfigured ? '<p class="ok">Настройка сохранена. Теперь войди через Twitch.</p>' : ''}
+  <p>${loginHint}</p>${accessRevoked ? '<p class="error">Доступ к панели отозван: аккаунт больше не является активным модератором.</p>' : ''}${justConfigured ? '<p class="ok">Настройка сохранена. Теперь войди через Twitch.</p>' : ''}
   <a class="btn" href="/auth/twitch/login">Войти через Twitch</a>${passwordLogin}</div></body></html>`;
 }
 

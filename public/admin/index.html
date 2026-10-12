@@ -33,10 +33,16 @@
 <script>
 (async function(){
   const app = document.getElementById('app');
-  const [me,cfg] = await Promise.all([
-    fetch('/api/admin/me').then(response => response.ok ? response.json() : null),
-    fetch('/api/config').then(response => response.ok ? response.json() : {})
-  ]);
+  // Page reloads must re-check the Twitch moderator list before rendering a
+  // single editor control. `/me` performs a forced server-side verification.
+  const meResponse = await fetch('/api/admin/me', { cache: 'no-store' });
+  if (!meResponse.ok) {
+    const reason = meResponse.status === 403 ? 'access_revoked' : 'session_check_failed';
+    location.replace('/login?reason=' + reason);
+    return;
+  }
+  const me = await meResponse.json();
+  const cfg = await fetch('/api/config', { cache: 'no-store' }).then(response => response.ok ? response.json() : {});
   const overlayUrl = cfg.overlayUrl || 'укажи OVERLAY_PUBLIC_URL в .env';
   const safeName = escapeHtml(me?.name || '');
   const safeAvatar = /^https:\/\//.test(me?.avatar || '') ? escapeHtml(me.avatar) : '';
@@ -77,6 +83,21 @@
     const response = await fetch('/api/admin' + path, {headers:{'Content-Type':'application/json'}, ...options});
     if(!response.ok){ const data = await response.json().catch(()=>null); throw new Error(data?.error || 'HTTP ' + response.status); }
     return response.status === 204 ? null : response.json();
+  }
+  let moderatorSessionCheckInFlight = false;
+  async function verifyModeratorSession(){
+    if (moderatorSessionCheckInFlight) return;
+    moderatorSessionCheckInFlight = true;
+    try {
+      const response = await fetch('/api/admin/session', { cache: 'no-store' });
+      // A removed/banned moderator receives 403 and their server session has
+      // already been destroyed. Treat a failed check as no editor access too.
+      if (!response.ok) location.replace('/login?reason=' + (response.status === 403 ? 'access_revoked' : 'session_check_failed'));
+    } catch {
+      location.replace('/login?reason=session_check_failed');
+    } finally {
+      moderatorSessionCheckInFlight = false;
+    }
   }
   function resetProfileWorkspace(){selectedId=null;interactiveId=null;dragging=null;draggedLayerId=null;collapsedFolders.clear();closeForm();}
   function renderProfileBar(){const select=document.getElementById('profileSelect'),active=profileState.profiles.find(profile=>profile.id===profileState.activeProfileId);select.innerHTML=profileState.profiles.map(profile=>`<option value="${escapeHtml(profile.id)}" ${profile.id===profileState.activeProfileId?'selected':''}>${escapeHtml(profile.name)} · ${Number(profile.sourceCount)||0}</option>`).join('');document.getElementById('deleteProfile').disabled=!active||active.isDefault;}
@@ -181,7 +202,7 @@
   document.getElementById('addFolder').onclick=()=>{document.getElementById('folderCreator').hidden=false;document.getElementById('folderName').focus();};document.getElementById('cancelFolder').onclick=()=>{document.getElementById('folderCreator').hidden=true;document.getElementById('folderName').value='';};document.getElementById('saveFolder').onclick=async()=>{const input=document.getElementById('folderName'),name=input.value.trim();if(!name)return input.focus();try{await api('/sources',{method:'POST',body:JSON.stringify({type:'folder',name})});input.value='';document.getElementById('folderCreator').hidden=true;}catch(error){alert('Не удалось создать папку: '+error.message);}};
   function escapeHtml(value){return String(value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));}
   function updatePreviewTimers(){previewNodes.forEach(entry=>{const source=entry.box._source;if(source.type==='timer'){const text=entry.box.querySelector('.preview-text span');if(text)text.textContent=(source.text||'')+' · '+timerValue(source);}});}
-  const socket=io({path:'/socket.io/'});socket.on('connect',refresh);socket.on('sources:changed',refresh);socket.on('profiles:changed',refresh);window.addEventListener('resize',()=>{if(!dragging)paintPreview(currentDocs);});closeForm();refresh();setInterval(updatePreviewTimers,500);
+  const socket=io({path:'/socket.io/'});socket.on('connect',refresh);socket.on('sources:changed',refresh);socket.on('profiles:changed',refresh);window.addEventListener('resize',()=>{if(!dragging)paintPreview(currentDocs);});document.addEventListener('visibilitychange',()=>{if(!document.hidden)verifyModeratorSession();});closeForm();refresh();setInterval(updatePreviewTimers,500);setInterval(verifyModeratorSession,60_000);
 })();
 </script>
 </body>
