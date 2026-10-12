@@ -1,0 +1,17 @@
+services:
+  obs-overlay:
+    ports:
+      - "${HOST_PORT:-3000}:3000"
+    environment:
+      # These overrides keep one host/port convenient for LAN testing. They
+      # are not needed in the production `.env`.
+      - NODE_ENV=development
+      - ADMIN_HOST=${ADMIN_HOST:-localhost}
+      - OVERLAY_HOST=${OVERLAY_HOST:-localhost}
+      - OVERLAY_PUBLIC_URL=${OVERLAY_PUBLIC_URL:-http://localhost:${HOST_PORT:-3000}/?overlay=1}
+      - SESSION_COOKIE_SECURE=false
+      - OBS_WEBSOCKET_URL=${OBS_WEBSOCKET_URL:-}
+      - OBS_PREVIEW_SOURCE=${OBS_PREVIEW_SOURCE:-}
+      - OBS_PREVIEW_WIDTH=${OBS_PREVIEW_WIDTH:-640}
+      - OBS_PREVIEW_HEIGHT=${OBS_PREVIEW_HEIGHT:-360}
+      - OBS_PREVIEW_INTERVAL_MS=${OBS_PREVIEW_INTERVAL_MS:-1500}

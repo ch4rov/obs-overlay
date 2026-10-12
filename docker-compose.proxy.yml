@@ -1,0 +1,11 @@
+services:
+  obs-overlay:
+    ports: []
+    networks:
+      - default
+      - proxy_net
+
+networks:
+  proxy_net:
+    external: true
+    name: proxy_net

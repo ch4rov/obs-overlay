@@ -1,10 +1,20 @@
 const express = require('express');
 const path = require('path');
+const fs = require('fs');
 const multer = require('multer');
 const crypto = require('crypto');
+const { execFile } = require('child_process');
+const { promisify } = require('util');
 const twitch = require('./twitch');
 const store = require('./store');
 const auth = require('./auth');
+const { config } = require('./config');
+const { SourceInputError } = require('./sources');
+const { ProfileInputError } = require('./store');
+
+const execFileAsync = promisify(execFile);
+const DONATIONALERTS_ORIGINS = new Set(['donationalerts.com', 'www.donationalerts.com']);
+const DONATIONALERTS_MAX_HTML_BYTES = 1024 * 1024;
 
 const upload = multer({
   storage: multer.diskStorage({
@@ -14,14 +24,43 @@ const upload = multer({
       cb(null, crypto.randomUUID() + ext);
     }
   }),
-  limits: { fileSize: 50 * 1024 * 1024 },
+  limits: { fileSize: 30 * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
-    const ok = /^image\/(png|jpeg|gif|webp)$|^video\/(mp4|webm)$/.test(file.mimetype);
+    const extension = path.extname(file.originalname).toLowerCase();
+    const allowedExtensions = new Set(['.jpg', '.jpeg', '.png', '.gif', '.mp4', '.webm', '.ogv', '.ogg']);
+    const allowedMimetypes = new Set(['image/jpeg', 'image/png', 'image/gif', 'video/mp4', 'video/webm', 'video/ogg', 'application/ogg']);
+    const ok = allowedExtensions.has(extension) && allowedMimetypes.has(file.mimetype);
     cb(ok ? null : new Error('unsupported_type'), ok);
   }
 });
 
-function buildRouter(io) {
+// OBS Browser Source is Chromium-based: an MP4 carrying HEVC/H.265 can play
+// its audio but show a black frame. Normalize only non-H.264 MP4 uploads;
+// WebM/Ogg stay untouched and ordinary H.264 uploads incur no extra work.
+async function normalizeUploadedMp4(file) {
+  if (path.extname(file.filename).toLowerCase() !== '.mp4') return;
+  const { stdout } = await execFileAsync('ffprobe', [
+    '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=codec_name',
+    '-of', 'default=nokey=1:noprint_wrappers=1', file.path
+  ], { timeout: 20_000 });
+  if (stdout.trim().toLowerCase() === 'h264') return;
+
+  const output = file.path + '.browser.mp4';
+  try {
+    await execFileAsync('ffmpeg', [
+      '-y', '-i', file.path, '-map', '0:v:0', '-map', '0:a?',
+      '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p',
+      '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', output
+    ], { timeout: 5 * 60_000, maxBuffer: 1024 * 1024 });
+    await fs.promises.rename(output, file.path);
+    console.info(`[upload] normalized ${file.filename} for browser playback`);
+  } catch (error) {
+    await fs.promises.rm(output, { force: true }).catch(() => {});
+    throw error;
+  }
+}
+
+function buildRouter(io, obsPreview) {
   const router = express.Router();
 
   // ---------- auth ----------
@@ -70,24 +109,15 @@ function buildRouter(io) {
     });
   });
 
-router.get('/auth/twitch/callback', async (req, res) => {
+  router.get('/auth/twitch/callback', async (req, res) => {
     const { code, state, error, error_description } = req.query;
-
-    console.log('=== DEBUG AUTH ===');
-    console.log('Error from Twitch:', error, error_description);
-    console.log('State from Twitch:', state);
-    console.log('State in Session:', req.session ? req.session.oauthState : 'NO SESSION');
-    console.log('Session ID:', req.sessionID);
-    console.log('Req Secure:', req.secure);
-    console.log('Req Hostname:', req.hostname);
-    console.log('==================');
 
     if (error) {
       return res.status(400).send(`Twitch вернул ошибку: ${error} - ${error_description}`);
     }
 
     if (!code || !state || !req.session || state !== req.session.oauthState) {
-      return res.status(400).send(`Неверный state. Ожидался: ${req.session?.oauthState}, получен: ${state}`);
+      return res.status(400).send('Неверный или устаревший OAuth state. Запусти вход через Twitch ещё раз.');
     }
 
     const role = req.session.oauthRole;
@@ -139,56 +169,217 @@ router.get('/auth/twitch/callback', async (req, res) => {
 
   admin.get('/me', (req, res) => res.json(req.session.user));
 
+  admin.get('/obs-preview', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(obsPreview?.state?.() || { enabled: false, connected: false, imageData: null, updatedAt: null, error: null });
+  });
+
+  const emitSceneChange = () => {
+    io.emit('sources:changed');
+    io.emit('profiles:changed');
+  };
+
+  admin.get('/profiles', (req, res) => res.json(store.listProfiles()));
+
+  admin.post('/profiles', (req, res) => {
+    try {
+      const profile = store.createProfile(req.body?.name);
+      emitSceneChange();
+      res.status(201).json({ profile, ...store.listProfiles() });
+    } catch (error) { sendInputError(res, error); }
+  });
+
+  admin.post('/profiles/import', (req, res) => {
+    try {
+      const profile = store.importProfile(req.body);
+      emitSceneChange();
+      res.status(201).json({ profile, ...store.listProfiles() });
+    } catch (error) { sendInputError(res, error); }
+  });
+
+  admin.patch('/profiles/active', (req, res) => {
+    const profile = store.activateProfile(req.body?.id);
+    if (!profile) return res.status(404).json({ error: 'profile_not_found' });
+    emitSceneChange();
+    res.json(store.listProfiles());
+  });
+
+  admin.get('/profiles/:id/export', (req, res) => {
+    const payload = store.exportProfile(req.params.id);
+    if (!payload) return res.status(404).json({ error: 'profile_not_found' });
+    const safeName = payload.profile.name.replace(/[^a-zа-я0-9_-]+/gi, '-').replace(/^-+|-+$/g, '') || 'profile';
+    res.setHeader('Content-Disposition', `attachment; filename="${safeName}.obs-overlay-profile.json"`);
+    res.json(payload);
+  });
+
+  admin.delete('/profiles/:id', (req, res) => {
+    try {
+      const activeProfileId = store.deleteProfile(req.params.id);
+      if (!activeProfileId) return res.status(404).json({ error: 'profile_not_found' });
+      emitSceneChange();
+      res.json(store.listProfiles());
+    } catch (error) { sendInputError(res, error); }
+  });
+
   admin.get('/sources', (req, res) => res.json(store.listSources()));
 
   admin.post('/sources', (req, res) => {
-    const s = store.addSource(req.body);
-    io.emit('sources:changed');
-    res.json(s);
+    try {
+      const s = store.addSource(req.body);
+      emitSceneChange();
+      res.status(201).json(s);
+    } catch (error) {
+      sendInputError(res, error);
+    }
   });
 
   admin.patch('/sources/order', (req, res) => {
     const { parentId = null, ids } = req.body;
     if (!store.reorderSources(parentId, ids)) return res.status(400).json({ error: 'invalid_layer_order' });
-    io.emit('sources:changed');
+    emitSceneChange();
     res.json(store.listSources());
   });
 
   admin.patch('/sources/:id', (req, res) => {
-    const s = store.updateSource(req.params.id, req.body);
-    if (!s) return res.status(404).end();
-    io.emit('sources:changed');
-    res.json(s);
+    try {
+      const s = store.updateSource(req.params.id, req.body);
+      if (!s) return res.status(404).json({ error: 'source_not_found' });
+      emitSceneChange();
+      res.json(s);
+    } catch (error) {
+      sendInputError(res, error);
+    }
   });
 
   admin.delete('/sources/:id', (req, res) => {
-    store.deleteSource(req.params.id);
-    io.emit('sources:changed');
+    if (!store.deleteSource(req.params.id)) return res.status(404).json({ error: 'source_not_found' });
+    emitSceneChange();
     res.status(204).end();
   });
 
   admin.post('/upload', (req, res) => {
-    upload.single('file')(req, res, (err) => {
+    upload.single('file')(req, res, async (err) => {
       if (err) return res.status(400).json({ error: err.message });
       if (!req.file) return res.status(400).json({ error: 'no_file' });
-      res.json({ url: '/uploads/' + req.file.filename });
+      try {
+        await normalizeUploadedMp4(req.file);
+        res.json({ url: '/uploads/' + req.file.filename });
+      } catch (error) {
+        await fs.promises.rm(req.file.path, { force: true }).catch(() => {});
+        console.error('media normalization failed:', error.message);
+        res.status(415).json({ error: 'Видео не удалось подготовить для OBS Browser Source. Перекодируй его в H.264/AAC.' });
+      }
     });
   });
 
   router.use('/api/admin', admin);
 
-  // ---------- shared config (no auth; just tells the admin UI its own overlay URL) ----------
-  router.get('/api/config', (req, res) => {
-    res.json({ overlayHost: process.env.OVERLAY_HOST });
+  // ---------- config shown only to a logged-in moderator ----------
+  router.get('/api/config', auth.requireModerator, (req, res) => {
+    res.json({ overlayHost: config.overlayHost, overlayUrl: config.overlayUrl });
   });
 
   // ---------- public API (overlay - no auth) ----------
   router.get('/api/public/sources', (req, res) => {
+    if (!req.isOverlayCtx) return res.status(404).end();
     store.pruneExpiredAlerts();
     res.json(store.listSources());
   });
 
+  // DonationAlerts intentionally sends frame-ancestors/X-Frame-Options that
+  // permit only its own domain. Its personal OBS widget URL is still safe to
+  // use here, but needs to be served from our overlay origin to compose it
+  // with the other layers. The source ID is checked against the stored scene,
+  // so this endpoint cannot become an open proxy to arbitrary hosts.
+  router.get('/api/public/donationalerts/:sourceId', async (req, res) => {
+    if (!req.isOverlayCtx) return res.status(404).end();
+    const source = store.getSource(req.params.sourceId);
+    if (!source || source.type !== 'iframe' || !isDonationAlertsWidget(source.url)) {
+      return res.status(404).end();
+    }
+
+    try {
+      const upstream = await fetch(source.url, {
+        redirect: 'follow',
+        signal: AbortSignal.timeout(12_000),
+        headers: {
+          'User-Agent': 'obs-overlay/1.0 DonationAlerts widget proxy',
+          'Accept': 'text/html,application/xhtml+xml'
+        }
+      });
+      const contentType = upstream.headers.get('content-type') || '';
+      const contentLength = Number(upstream.headers.get('content-length') || 0);
+      if (!upstream.ok || !contentType.includes('text/html') || contentLength > DONATIONALERTS_MAX_HTML_BYTES) {
+        return res.status(502).send('DonationAlerts widget is unavailable');
+      }
+      const html = await upstream.text();
+      if (Buffer.byteLength(html) > DONATIONALERTS_MAX_HTML_BYTES) {
+        return res.status(502).send('DonationAlerts widget response is too large');
+      }
+
+      // This CSP is intentionally limited to this one trusted widget proxy.
+      // It allows the widget's scripts, styles, media and Socket.IO connection
+      // while leaving the normal panel/overlay CSP strict.
+      res.removeHeader('X-Frame-Options');
+      res.setHeader('Content-Security-Policy', donationAlertsCsp());
+      res.setHeader('Cache-Control', 'no-store');
+      res.type('html').send(injectDonationAlertsBase(html, source.url));
+    } catch (error) {
+      console.error('DonationAlerts widget proxy failed:', error.message);
+      res.status(502).send('DonationAlerts widget could not be loaded');
+    }
+  });
+
   return router;
+}
+
+function isDonationAlertsWidget(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && DONATIONALERTS_ORIGINS.has(url.hostname.toLowerCase()) && url.pathname.startsWith('/widget/');
+  } catch {
+    return false;
+  }
+}
+
+function donationAlertsCsp() {
+  return [
+    "default-src 'self' data: blob: https:",
+    // The proxy injects one server-generated base URL so the widget's
+    // relative scripts/styles continue to resolve on DonationAlerts.  The
+    // earlier `base-uri 'none'` blocked that very base element.
+    'base-uri https:',
+    "script-src 'self' 'unsafe-inline' 'unsafe-eval' https:",
+    "style-src 'self' 'unsafe-inline' https:",
+    "img-src 'self' data: blob: https:",
+    "font-src 'self' data: https:",
+    "media-src 'self' data: blob: https:",
+    "connect-src 'self' https: wss:",
+    "frame-src 'self' https:",
+    "object-src 'none'"
+  ].join('; ');
+}
+
+function injectDonationAlertsBase(html, sourceUrl) {
+  // The original document may carry a meta CSP too. Its HTTP anti-frame
+  // headers are not forwarded, and a base keeps relative script/style URLs
+  // resolving at the exact personal widget URL (including its path).
+  const withoutMetaCsp = html.replace(/<meta\b[^>]+http-equiv\s*=\s*["']?(?:content-security-policy|x-frame-options)[^>]*>/gi, '');
+  const base = `<base href="${escapeHtmlAttribute(sourceUrl)}">`;
+  if (/<head\b[^>]*>/i.test(withoutMetaCsp)) {
+    return withoutMetaCsp.replace(/<head\b[^>]*>/i, match => match + base);
+  }
+  return `<!doctype html><html><head>${base}</head><body>${withoutMetaCsp}</body></html>`;
+}
+
+function escapeHtmlAttribute(value) {
+  return String(value).replace(/[&<>'"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[char]));
+}
+
+function sendInputError(res, error) {
+  if (error instanceof SourceInputError || error instanceof ProfileInputError) return res.status(400).json({ error: error.message });
+  console.error('source operation failed:', error);
+  return res.status(500).json({ error: 'internal_error' });
 }
 
 function loginPageHtml(hasLoginError) {

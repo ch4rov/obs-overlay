@@ -5,14 +5,16 @@
   "main": "server/index.js",
   "type": "commonjs",
   "scripts": {
-    "start": "node server/index.js"
+    "start": "node server/index.js",
+    "test": "node --test"
   },
   "dependencies": {
     "dotenv": "^16.4.5",
     "express": "^4.19.2",
     "express-session": "^1.18.0",
-    "multer": "^1.4.5-lts.1",
-    "socket.io": "^4.7.5"
+    "multer": "^2.4.0",
+    "socket.io": "^4.7.5",
+    "ws": "^8.18.0"
   },
   "engines": {
     "node": ">=20"

@@ -3,59 +3,23 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>OBS Overlay — панель управления</title>
+<title>OBS Overlay — studio</title>
 <style>
-  :root{--bg:#0f1115;--panel:#171a21;--panel2:#1e222b;--border:#2a2f3a;--text:#e8e9ec;--muted:#8a8f9c;--accent:#7c5cff;--accent2:#00d1b2;--danger:#ff5c72;}
-  *{box-sizing:border-box;}
-  html,body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;}
-  #app{max-width:960px;margin:0 auto;padding:20px 16px 60px;}
-  h1{font-size:20px;margin:0 0 4px;}
-  .sub{color:var(--muted);font-size:13px;margin-bottom:18px;}
-  .card{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:16px;margin-bottom:16px;}
-  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;}
-  .topbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;}
-  .who{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--muted);}
-  .who img{width:26px;height:26px;border-radius:50%;}
-  .tabs{display:flex;gap:6px;margin-bottom:12px;}
-  .tab{padding:7px 14px;border-radius:8px;background:var(--panel2);border:1px solid var(--border);cursor:pointer;font-size:13px;color:var(--muted);}
-  .tab.active{background:var(--accent);color:#fff;border-color:var(--accent);}
-  label{font-size:12px;color:var(--muted);display:block;margin-bottom:3px;}
-  input[type=text],input[type=number],select{background:var(--panel2);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:8px;font-size:13px;width:100%;}
-  input[type=file]{font-size:12px;color:var(--muted);}
-  .field{flex:1;min-width:110px;}
-  button{background:var(--accent);color:#fff;border:none;border-radius:8px;padding:9px 14px;font-size:13px;cursor:pointer;}
-  button.secondary{background:var(--panel2);border:1px solid var(--border);color:var(--text);}
-  button:disabled{opacity:.5;cursor:default;}
-  .urlbox{display:flex;gap:8px;align-items:center;}
-  .urlbox code{flex:1;background:var(--panel2);padding:8px 10px;border-radius:8px;font-size:12px;overflow:auto;white-space:nowrap;border:1px solid var(--border);}
-  .preview{position:relative;background:#000;background-image:linear-gradient(45deg,#222 25%,transparent 25%),linear-gradient(-45deg,#222 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#222 75%),linear-gradient(-45deg,transparent 75%,#222 75%);background-size:16px 16px;background-position:0 0,0 8px,8px -8px,-8px 0;border-radius:10px;overflow:hidden;border:1px solid var(--border);}
-  .pbox{position:absolute;border:1px dashed var(--accent2);cursor:move;display:flex;align-items:center;justify-content:center;font-size:10px;color:#fff;background:rgba(124,92,255,.15);user-select:none;}
-  .pbox.selected{border-color:#fff;box-shadow:0 0 0 2px var(--accent);}
-  .resize-handle{display:none;position:absolute;width:9px;height:9px;background:#fff;border:1px solid var(--accent);border-radius:2px;z-index:2;}
-  .pbox.selected .resize-handle{display:block;}
-  .resize-handle.nw{left:-5px;top:-5px;cursor:nwse-resize}.resize-handle.n{left:calc(50% - 4px);top:-5px;cursor:ns-resize}.resize-handle.ne{right:-5px;top:-5px;cursor:nesw-resize}
-  .resize-handle.e{right:-5px;top:calc(50% - 4px);cursor:ew-resize}.resize-handle.se{right:-5px;bottom:-5px;cursor:nwse-resize}.resize-handle.s{left:calc(50% - 4px);bottom:-5px;cursor:ns-resize}
-  .resize-handle.sw{left:-5px;bottom:-5px;cursor:nesw-resize}.resize-handle.w{left:-5px;top:calc(50% - 4px);cursor:ew-resize}
-  .src-item{border:1px solid var(--border);border-radius:10px;padding:10px;margin-bottom:8px;background:var(--panel2);}
-  .src-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;}
-  .src-name{font-size:13px;font-weight:600;}
-  .tag{font-size:10px;color:var(--muted);border:1px solid var(--border);border-radius:6px;padding:1px 6px;margin-left:6px;}
-  .grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:6px;}
-  .muted{color:var(--muted);font-size:12px;}
-  .empty{color:var(--muted);font-size:13px;padding:20px;text-align:center;}
-  .layer-row{display:flex;align-items:center;gap:5px;min-height:36px;padding:4px 6px;border-bottom:1px solid var(--border);}
-  .layer-row.folder{background:rgba(255,255,255,.035);}
-  .layer-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;}
-  .layer-kind{font-size:10px;color:var(--muted);}
-  .layer-actions{display:flex;gap:2px;}
-  .icon-btn{width:27px;height:26px;padding:0;background:transparent;border:1px solid transparent;color:var(--muted);font-size:15px;}
-  .icon-btn:hover{border-color:var(--border);color:var(--text);}
-  .icon-btn:disabled{opacity:.25;}
-  .layer-children{margin-left:16px;border-left:1px solid var(--border);}
-  .layer-settings{padding:8px 8px 8px 24px;background:rgba(0,0,0,.12);}
-  .layer-settings summary{color:var(--muted);font-size:11px;cursor:pointer;margin-bottom:8px;}
-  .folder-select{min-width:160px;}
-  #folderCreator[hidden]{display:none;}
+  :root{--bg:#0e1118;--panel:#171d29;--panel2:#222b3a;--panel3:#2b3850;--border:#303c50;--text:#edf2ff;--muted:#94a3ba;--accent:#8365ff;--accent2:#3ed6bd;--danger:#ff6680;}
+  *{box-sizing:border-box}html,body{margin:0;min-height:100%;background:var(--bg);color:var(--text);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
+  button,input,select{font:inherit}button{cursor:pointer}button:disabled{opacity:.48;cursor:not-allowed}a{color:#6ee8d3}
+  #app{max-width:1500px;margin:auto;padding:18px 16px 32px}.topbar{display:flex;gap:16px;justify-content:space-between;align-items:center;margin-bottom:14px}.topbar h1{font-size:21px;margin:0}.sub{font-size:12px;color:var(--muted);margin-top:4px}.who{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px}.who img{width:28px;height:28px;border-radius:50%}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:13px}.obs-setup{margin-bottom:14px;border:1px solid var(--border);border-radius:10px;background:var(--panel);color:var(--muted);font-size:12px}.obs-setup summary{padding:10px 13px;cursor:pointer;color:var(--muted)}.obs-content{padding:0 13px 13px}.urlbox{display:flex;align-items:center;gap:8px;margin-top:5px}.urlbox code{min-width:0;flex:1;overflow:auto;white-space:nowrap;padding:8px;border:1px solid var(--border);border-radius:7px;background:var(--panel2);color:var(--text)}.profile-bar{display:flex;align-items:center;gap:5px;margin-top:9px;color:var(--muted);font-size:11px}.profile-bar select{min-width:150px;max-width:250px;padding:5px 7px;border:1px solid var(--border);border-radius:6px;background:var(--panel2);color:var(--text);font-size:12px}.profile-action{width:28px;height:27px;padding:0;display:grid;place-items:center;border:1px solid var(--border);border-radius:6px;background:var(--panel2);color:var(--text);font-size:15px}.profile-action:hover:not(:disabled){border-color:#8874ff;background:#2d3b54}.profile-action.delete:hover:not(:disabled){border-color:#aa5265;background:#442431}
+  .studio{display:grid;grid-template-columns:232px minmax(460px,1fr) 292px;gap:14px;align-items:start}.toolbox{position:sticky;top:12px}.workspace{min-width:0}.layers-panel{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
+  h2{font-size:13px;margin:0 0 10px}.section-help{margin:0 0 11px;font-size:11px;color:var(--muted);line-height:1.35}.tool-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.tool{min-height:68px;border:1px solid #3a4b65;background:#344f78;color:#fff;border-radius:7px;padding:8px 5px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:11px;line-height:1.1;text-align:center}.tool:hover,.tool.active{background:var(--accent);border-color:#a593ff}.tool .icon{font-size:20px;line-height:1}.form-host{margin-top:13px;padding-top:12px;border-top:1px solid var(--border)}.form-title{font-size:12px;font-weight:700;margin-bottom:9px}.field{display:block;margin-bottom:9px}.field label{display:block;font-size:11px;color:var(--muted);margin-bottom:3px}.field input,.field select{display:block;width:100%;border:1px solid var(--border);border-radius:7px;padding:8px;background:var(--panel2);color:var(--text);font-size:12px}.row{display:flex;gap:7px}.row .field{flex:1;min-width:0}.button-row{display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin-top:4px}.primary,.secondary,.danger{border:0;border-radius:7px;padding:8px 10px;font-size:12px}.primary{background:var(--accent);color:#fff}.secondary{background:var(--panel2);border:1px solid var(--border);color:var(--text)}.danger{background:transparent;border:1px solid #704050;color:#ffa5b4}.form-status{font-size:11px;color:var(--muted);overflow-wrap:anywhere}.form-status.error{color:#ff9baa}.form-status.ok{color:#73ecd4}
+  .preview-card{padding:13px}.card-title{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:9px}.card-title b{font-size:13px}.card-title span{font-size:11px;color:var(--muted)}.preview{position:relative;width:100%;aspect-ratio:1920/1080;overflow:hidden;border-radius:9px;border:1px solid var(--border);background-color:#080a0f;background-image:linear-gradient(45deg,#161d27 25%,transparent 25%),linear-gradient(-45deg,#161d27 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#161d27 75%),linear-gradient(-45deg,transparent 75%,#161d27 75%);background-size:16px 16px;background-position:0 0,0 8px,8px -8px,-8px 0}#previewStage{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:top left}
+  .pbox{position:absolute;border:1px dashed var(--accent2);cursor:move;background:rgba(124,92,255,.13);user-select:none}.pbox.selected{border-color:#fff;box-shadow:0 0 0 2px var(--accent);z-index:3}.pbox.interactive{cursor:default}.preview-node{position:absolute;inset:0;overflow:hidden;display:flex;align-items:center;justify-content:center;pointer-events:none;background:rgba(12,14,19,.25)}.preview-node img,.preview-node video{width:100%;height:100%;display:block;object-fit:contain}.preview-node iframe{width:100%;height:100%;border:0;pointer-events:none;background:#151b25}.pbox.interactive .preview-node iframe,.pbox.interactive .preview-node video{pointer-events:auto}.preview-text{padding:6px;text-align:center;line-height:1.18;font-family:Arial,sans-serif;font-weight:700;text-shadow:0 1px 5px #000;overflow-wrap:anywhere}.preview-alert{flex-direction:column;gap:4px;background:rgba(20,20,30,.72)}.preview-alert img{height:65%;max-width:75%;width:auto}.preview-chat{flex-direction:column;gap:6px;padding:10px;background:linear-gradient(145deg,#321f57,#121823);font-size:28px;text-align:center}.preview-chat strong{font-size:32px}.preview-chat span{color:#d0c4ff}.preview-badge{position:absolute;left:8px;top:8px;z-index:4;padding:3px 6px;border-radius:4px;background:rgba(5,7,11,.82);font-size:13px;color:#fff;pointer-events:none;transform-origin:top left}.preview-actions{position:absolute;right:7px;top:7px;z-index:7;display:flex;gap:4px;transform-origin:top right}.preview-action{width:25px;height:25px;border:1px solid #7080a0;border-radius:5px;background:rgba(8,10,15,.92);color:#fff;font-size:15px;line-height:1;cursor:pointer;padding:0}.preview-action:hover{background:var(--accent)}.preview-action.delete:hover{background:#9f3e55}.resize-handle{display:none;position:absolute;width:9px;height:9px;background:#fff;border:1px solid var(--accent);border-radius:2px;z-index:6;transform-origin:center}.pbox.selected .resize-handle{display:block}.resize-handle.nw{left:-5px;top:-5px;cursor:nwse-resize}.resize-handle.n{left:calc(50% - 4px);top:-5px;cursor:ns-resize}.resize-handle.ne{right:-5px;top:-5px;cursor:nesw-resize}.resize-handle.e{right:-5px;top:calc(50% - 4px);cursor:ew-resize}.resize-handle.se{right:-5px;bottom:-5px;cursor:nwse-resize}.resize-handle.s{left:calc(50% - 4px);bottom:-5px;cursor:ns-resize}.resize-handle.sw{left:-5px;bottom:-5px;cursor:nesw-resize}.resize-handle.w{left:-5px;top:calc(50% - 4px);cursor:ew-resize}
+  .layers-panel .card{padding:11px}.layers-head{display:flex;align-items:center;justify-content:space-between;gap:7px}.layers-head h2{margin:0}.folder-creator{margin-top:9px}.folder-creator[hidden]{display:none}.layer-list{margin-top:9px;max-height:calc(100vh - 178px);overflow:auto}.empty{padding:24px 5px;text-align:center;color:var(--muted);font-size:12px}.layer-row{display:flex;align-items:center;gap:4px;min-height:35px;padding:4px;border-bottom:1px solid var(--border);background:rgba(0,0,0,.04)}.layer-row.folder{background:rgba(255,255,255,.035)}.layer-row.selected{background:rgba(131,101,255,.16)}.layer-name{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}.layer-kind{font-size:9px;color:var(--muted)}.icon-btn{width:25px;height:25px;padding:0;border:1px solid transparent;border-radius:5px;background:transparent;color:var(--muted);font-size:15px}.icon-btn:hover{color:var(--text);border-color:var(--border)}.layer-actions{display:flex;gap:1px}.layer-children{margin-left:14px;border-left:1px solid var(--border)}.layer-settings{padding:7px 6px 8px 21px;background:rgba(0,0,0,.13)}.layer-settings summary{font-size:10px;color:var(--muted);cursor:pointer}.grid4{display:grid;grid-template-columns:repeat(2,1fr);gap:5px;margin-top:6px}.grid4 label,.rotation label,.edit-fields label{display:block;font-size:10px;color:var(--muted)}.grid4 input,.rotation input,.edit-fields input,.edit-fields select{width:100%;padding:5px;border-radius:5px;border:1px solid var(--border);background:var(--panel2);color:var(--text);font-size:11px}.rotation{max-width:100px;margin-top:5px}.edit-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:7px}.edit-fields .wide{grid-column:1/-1}
+  .mode-switch{display:flex;padding:3px;border:1px solid var(--border);background:var(--panel2);border-radius:9px;gap:3px}.mode-switch button{border:0;border-radius:6px;background:transparent;color:var(--muted);padding:7px 10px;font-size:12px}.mode-switch button.active{background:var(--accent);color:#fff}.program-monitor{overflow:hidden;background:#090b10;border:1px solid var(--border);border-radius:10px;box-shadow:0 12px 30px rgba(0,0,0,.25);animation:monitor-in .3s ease}.program-monitor iframe,.program-monitor img{display:block;width:100%;aspect-ratio:16/9;border:0;object-fit:contain;background:#000}.program-monitor [hidden]{display:none!important}.monitor-label{display:flex;align-items:center;gap:6px;padding:7px 9px;font-size:11px;color:var(--muted)}.monitor-dot{width:7px;height:7px;border-radius:50%;background:#4ade80;box-shadow:0 0 10px #4ade80}.screen-host{display:none}.chat-dock{margin-top:14px}.chat-dock-head{display:flex;align-items:center;justify-content:space-between;gap:7px;margin-bottom:8px}.chat-dock-controls{display:flex;gap:6px;min-width:0}.chat-dock-controls select{min-width:0;flex:1;padding:6px;border:1px solid var(--border);border-radius:6px;background:var(--panel2);color:var(--text);font-size:11px}.chat-frame,.chat-local-note{height:270px;width:100%;border:1px solid var(--border);border-radius:8px;background:#101520}.chat-frame{display:block}.chat-local-note{display:flex;align-items:center;justify-content:center;padding:22px;color:var(--muted);font-size:12px;text-align:center;line-height:1.4}.pbox.locked{cursor:not-allowed;border-color:#d1b767;background:rgba(200,170,60,.12)}.pbox.locked .preview-node iframe,.pbox.locked .preview-node video{pointer-events:none}.drag-handle{width:20px;min-width:20px;height:25px;border:0;background:transparent;color:var(--muted);cursor:grab;padding:0}.drag-handle:active{cursor:grabbing}.layer-row.drag-over{box-shadow:inset 0 2px 0 var(--accent2)}.layer-settings{display:none}.layer-settings.visible{display:block}.layer-settings h3{font-size:11px;margin:0 0 7px}.code-editor{margin-top:8px;border:1px solid var(--border);border-radius:7px;overflow:hidden;background:#10131b}.code-tabs{display:flex;overflow:auto;background:#1b2130;border-bottom:1px solid var(--border)}.code-tab{border:0;background:transparent;color:var(--muted);padding:7px 9px;font-size:10px;font-weight:700}.code-tab.active{background:#25334c;color:#fff;box-shadow:inset 0 -2px 0 var(--accent)}.code-pane{display:none}.code-pane.active{display:block}.code-pane textarea{display:block;width:100%;height:145px;resize:vertical;border:0;background:#10131b;color:#d9e5ff;padding:10px;font:11px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;tab-size:2}.code-save-row{display:flex;align-items:center;gap:6px;padding:7px;border-top:1px solid var(--border)}.code-save-row small{min-width:0;flex:1;color:var(--muted);font-size:9px;line-height:1.3}.layer-row[draggable="true"]{cursor:grab}.layer-row[draggable="true"]:active{cursor:grabbing}@keyframes monitor-in{from{opacity:0;transform:translateY(-8px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}body.screen-mode .studio{display:block}body.screen-mode .toolbox,body.screen-mode .layers-panel,body.screen-mode .preview-card,body.screen-mode .chat-dock{display:none}body.screen-mode .screen-host{display:block}body.screen-mode .screen-host .program-monitor{max-width:1240px;margin:auto;border-radius:14px}body.screen-mode .screen-host .program-monitor iframe,body.screen-mode .screen-host .program-monitor img{aspect-ratio:16/9;min-height:min(70vh,720px)}
+  /* Editor chrome appears only while aiming at a layer, so it never burns into
+     the content preview. Physical controls stay small even on a scaled canvas. */
+  .form-host[hidden]{display:none}.visibility-btn{display:grid;place-items:center;width:23px;height:25px;padding:0;border:0;background:transparent;color:rgba(237,242,255,.72);border-radius:4px}.visibility-btn:hover{color:#fff;background:rgba(255,255,255,.08)}.visibility-btn svg{display:block;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.folder-drop{display:grid;place-items:center;width:20px;min-width:20px;height:25px;color:var(--muted);font-size:14px}.layer-row.drag-over{box-shadow:inset 0 2px 0 var(--accent2)}.layer-row.drag-into{background:rgba(62,214,189,.14);box-shadow:inset 0 0 0 1px var(--accent2)}.root-drop{margin:8px 0 2px;padding:9px;border:1px dashed var(--border);border-radius:7px;color:var(--muted);font-size:10px;text-align:center}.root-drop.drag-over{border-color:var(--accent2);color:#dffdf8;background:rgba(62,214,189,.08)}.pbox{border-color:transparent;background:transparent}.pbox:hover{border-color:rgba(255,255,255,.72);background:rgba(124,92,255,.08)}.pbox.selected{box-shadow:none}.pbox.selected:not(:hover){border-color:transparent;background:transparent}.pbox.locked:not(:hover):not(.selected){border-color:transparent;background:transparent}.preview-badge{left:4px;top:4px;padding:2px 4px;font-size:10px;background:rgba(5,7,11,.56);opacity:0;transition:opacity .14s}.pbox:hover .preview-badge{opacity:.52}.preview-actions{right:4px;top:4px;gap:2px;opacity:0;pointer-events:none;transition:opacity .14s}.pbox:hover .preview-actions,.pbox.selected .preview-actions,.pbox.interactive .preview-actions{opacity:1;pointer-events:auto}.preview-action{width:18px;height:18px;border-color:rgba(255,255,255,.42);border-radius:4px;background:rgba(255,255,255,.1);color:rgba(255,255,255,.82);font-size:11px;opacity:.52}.preview-action:hover{background:rgba(255,255,255,.28);opacity:.92}.preview-action.delete:hover{background:rgba(255,255,255,.28)}.pbox.selected .resize-handle{display:none}.pbox.selected:hover .resize-handle{display:block}.preview-node.media-unavailable::after{content:'Файл не декодируется браузером';position:absolute;inset:auto 8px 8px;padding:4px 6px;border-radius:4px;background:rgba(120,25,35,.82);color:#fff;font-size:11px;line-height:1.15;text-align:center}.pbox.locked .preview-node iframe,.pbox.locked .preview-node video{pointer-events:none}
+  @media(max-width:1210px){.studio{grid-template-columns:220px minmax(0,1fr)}.layers-panel{position:static;grid-column:1/-1;max-height:none}.layer-list{max-height:none}.toolbox{position:static}}@media(max-width:760px){#app{padding:12px}.studio{display:flex;flex-direction:column}.toolbox,.workspace,.layers-panel{width:100%;position:static}.tool-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.topbar{align-items:flex-start}.topbar h1{font-size:18px}.preview-card{padding:9px}.layer-list{max-height:none}.chat-frame,.chat-local-note{height:210px}}
 </style>
 </head>
 <body>
@@ -64,382 +28,144 @@
 <script>
 (async function(){
   const app = document.getElementById('app');
-  const me = await fetch('/api/admin/me').then(r=>r.json()).catch(()=>null);
-  const cfg = await fetch('/api/config').then(r=>r.json()).catch(()=>({}));
-  const overlayUrl = 'https://' + (cfg.overlayHost || 'обновите OVERLAY_HOST в .env');
-
+  const [me,cfg] = await Promise.all([
+    fetch('/api/admin/me').then(response => response.ok ? response.json() : null),
+    fetch('/api/config').then(response => response.ok ? response.json() : {})
+  ]);
+  const overlayUrl = cfg.overlayUrl || 'укажи OVERLAY_PUBLIC_URL в .env';
+  const safeName = escapeHtml(me?.name || '');
+  const safeAvatar = /^https:\/\//.test(me?.avatar || '') ? escapeHtml(me.avatar) : '';
   app.innerHTML = `
-    <div class="topbar">
-      <h1 style="margin:0;">Панель управления оверлеем</h1>
-      <div class="who">${me && me.avatar ? `<img src="${me.avatar}">` : ''}<span>${me ? me.name : ''}</span><a href="/auth/logout" style="color:var(--muted);">выйти</a></div>
-    </div>
-    <div class="sub">Холст 1920×1080. Добавь ссылку на оверлей ниже как Browser Source в OBS.</div>
-    <div class="card">
-      <label>Ссылка для OBS (Browser Source)</label>
-      <div class="urlbox"><code id="ourl">${overlayUrl}</code><button class="secondary" id="copyBtn">Копировать</button></div>
-      <p class="muted" style="margin:8px 0 0;">Если у канала ещё не подключён владелец (для проверки модераторов), сделайте это один раз: <a href="/auth/twitch/connect-broadcaster" style="color:var(--accent2);">подключить аккаунт владельца канала</a>.</p>
-    </div>
-    <div class="card">
-      <div class="tabs">
-        <div class="tab active" data-t="image">Фото/Гиф</div>
-        <div class="tab" data-t="video">Анимация (видео)</div>
-        <div class="tab" data-t="text">Текст</div>
-        <div class="tab" data-t="alert">Алерт (донат)</div>
-        <div class="tab" data-t="iframe">iframe</div>
-      </div>
-      <div id="formHost"></div>
-    </div>
-    <div class="card">
-      <div class="row" style="justify-content:space-between;margin-bottom:8px;">
-        <b style="font-size:13px;">Превью холста</b><span class="muted">перетаскивай источники мышью</span>
-      </div>
-      <div class="preview" id="preview" style="width:100%;aspect-ratio:1920/1080;"></div>
-    </div>
-    <div class="card">
-      <div class="row" style="justify-content:space-between;"><b style="font-size:13px;">Слои</b><button id="addFolder" class="secondary">＋ Папка</button></div>
-      <div id="folderCreator" class="row" hidden style="margin-top:10px;">
-        <div class="field"><label for="folderName">Название папки</label><input id="folderName" type="text" placeholder="Например, CS Widgets"></div>
-        <button id="saveFolder">Создать</button><button id="cancelFolder" class="secondary">Отмена</button>
-      </div>
-      <p class="muted">Верхние элементы списка отображаются поверх нижних. Перемещай их стрелками.</p>
-      <div id="list" style="margin-top:10px;"></div>
-    </div>
-  `;
+    <header class="topbar"><div><h1>Пульт трансляции</h1><div class="sub">Оверлей, эфирный предпросмотр и модерация чата</div><div class="profile-bar" aria-label="Профили сцен"><span>Профиль</span><select id="profileSelect" aria-label="Текущий профиль"></select><button id="newProfile" class="profile-action" type="button" title="Создать пустой профиль" aria-label="Создать пустой профиль">＋</button><button id="exportProfile" class="profile-action" type="button" title="Экспортировать профиль" aria-label="Экспортировать профиль">⇩</button><button id="importProfile" class="profile-action" type="button" title="Импортировать профиль" aria-label="Импортировать профиль">⇧</button><button id="deleteProfile" class="profile-action delete" type="button" title="Удалить профиль" aria-label="Удалить профиль">×</button><input id="profileFile" type="file" accept="application/json,.json,.obs-overlay-profile.json" hidden></div></div><div class="who"><div class="mode-switch" aria-label="Режим работы"><button id="editMode" class="active">Редактирование</button><button id="screenMode">Экран</button></div>${safeAvatar?`<img src="${safeAvatar}" alt="">`:''}<span>${safeName}</span><a href="/auth/logout">выйти</a></div></header>
+    <details class="obs-setup"><summary>Настройка OBS — ссылка скрыта от рабочей области</summary><div class="obs-content"><div class="urlbox"><code>${escapeHtml(overlayUrl)}</code><button class="secondary" id="copyBtn">Копировать</button></div><p>Browser Source: 1920×1080. В production используй HTTPS-домен.</p></div></details>
+    <div class="studio">
+      <aside class="toolbox"><section class="card"><h2>Инструменты создания</h2><p class="section-help">Нажми инструмент, чтобы открыть его параметры. Повторное нажатие закроет их.</p><div class="tool-grid" id="toolButtons"></div><div id="formHost" class="form-host" hidden></div></section></aside>
+      <main class="workspace"><section class="card preview-card"><div class="card-title"><b>Превью холста</b><span>↗ — управление содержимым · 🔒 — заблокировать слой</span></div><div class="preview" id="preview"><div id="previewStage"></div></div></section><section class="card chat-dock"><div class="chat-dock-head"><div><b>Чат модерации</b><div class="section-help" style="margin:2px 0 0">Мульти-канал: по умолчанию Twitch ch4rov</div></div><button class="secondary" id="addChatTarget" title="Добавить канал">＋ Канал</button></div><div class="chat-dock-controls"><select id="chatTargets"></select><button class="secondary" id="removeChatTarget" title="Убрать текущий канал">×</button></div><div id="moderationChat" style="margin-top:8px"></div></section><div id="screenHost" class="screen-host"></div></main>
+      <aside class="layers-panel"><div id="monitorHost"></div><section class="card" style="margin-top:14px"><div class="layers-head"><h2>Слои</h2><button id="addFolder" class="secondary">＋ Папка</button></div><div id="folderCreator" class="folder-creator" hidden><div class="field"><label for="folderName">Название группы</label><input id="folderName" type="text" maxlength="100" placeholder="Например, CS2"></div><div class="button-row"><button id="saveFolder" class="primary">Создать</button><button id="cancelFolder" class="secondary">Отмена</button></div></div><p class="section-help" style="margin-top:9px">Тяни за ⠿, чтобы менять порядок. Брось на 📂, чтобы вложить в папку, или в нижнюю зону — чтобы вынуть.</p><div id="list" class="layer-list"></div></section></aside>
+    </div><section id="programMonitor" class="program-monitor"><div class="monitor-label"><span class="monitor-dot"></span><span id="programLabel">Эфирный экран</span></div><img id="obsPreviewImage" alt="Предпросмотр OBS" hidden><iframe id="programFrame" src="${escapeHtml(overlayUrl)}" title="Эфирный экран" allow="autoplay; fullscreen; picture-in-picture"></iframe></section>`;
 
+  const TOOLS = [
+    ['media','▣','Image / Video'],['text','T','Текст'],['timer','◷','Таймер'],['slider','▧','Info Slider'],['embed','▶','Видео / стрим'],['chat','☁','Чат'],['iframe','<>','iframe']
+  ];
+  document.getElementById('toolButtons').innerHTML = TOOLS.map(([id,icon,label]) => `<button class="tool" data-tool="${id}"><span class="icon">${icon}</span><span>${label}</span></button>`).join('');
   document.getElementById('copyBtn').onclick = () => navigator.clipboard?.writeText(overlayUrl).catch(()=>{});
 
-  let activeTab = 'image';
-  let currentDocs = [];
-  let selectedId = null;
+  let activeTool = null, currentDocs = [], selectedId = null, dragging = null, interactiveId = null, previewScale = 1, draggedLayerId = null, profileState = {activeProfileId:null,profiles:[]};
   const collapsedFolders = new Set();
-  const tabs = app.querySelectorAll('.tab');
-  tabs.forEach(t => t.onclick = () => { tabs.forEach(x=>x.classList.remove('active')); t.classList.add('active'); activeTab = t.dataset.t; renderForm(); });
-  renderForm();
+  const previewEl = document.getElementById('preview'), previewStage = document.getElementById('previewStage'), listEl = document.getElementById('list'), formHost = document.getElementById('formHost');
+  const previewNodes = new Map();
+  const monitor = document.getElementById('programMonitor'), monitorHost = document.getElementById('monitorHost'), screenHost = document.getElementById('screenHost'), programFrame = document.getElementById('programFrame'), obsPreviewImage = document.getElementById('obsPreviewImage'), programLabel = document.getElementById('programLabel');
+  const chatTargetsEl = document.getElementById('chatTargets'), moderationChatEl = document.getElementById('moderationChat');
+  let studioMode = 'edit', selectedChatTarget = 0;
+  let chatTargets = (()=>{try{return JSON.parse(localStorage.getItem('overlay-chat-targets')||'null')||[{platform:'twitch',channel:'ch4rov'}];}catch{return[{platform:'twitch',channel:'ch4rov'}];}})();
+  function persistChatTargets(){try{localStorage.setItem('overlay-chat-targets',JSON.stringify(chatTargets));}catch{}}
+  function renderModerationChat(){if(!chatTargets.length)chatTargets=[{platform:'twitch',channel:'ch4rov'}];selectedChatTarget=Math.max(0,Math.min(selectedChatTarget,chatTargets.length-1));chatTargetsEl.innerHTML=chatTargets.map((target,index)=>`<option value="${index}" ${index===selectedChatTarget?'selected':''}>${target.platform==='youtube'?'YouTube':'Twitch'} · ${escapeHtml(target.channel)}</option>`).join('');const target=chatTargets[selectedChatTarget];moderationChatEl.innerHTML='';if(location.protocol!=='https:'){const note=document.createElement('div');note.className='chat-local-note';note.textContent='Мульти-чат готов. Twitch и YouTube разрешат живой чат после переноса панели на HTTPS-домен; на LAN http:// это ограничение платформ.';moderationChatEl.appendChild(note);return;}const frame=document.createElement('iframe');frame.className='chat-frame';frame.title='Чат '+target.channel;frame.src=chatUrl(target);moderationChatEl.appendChild(frame);}
+  function setStudioMode(mode){studioMode=mode;document.body.classList.toggle('screen-mode',mode==='screen');document.getElementById('editMode').classList.toggle('active',mode==='edit');document.getElementById('screenMode').classList.toggle('active',mode==='screen');(mode==='screen'?screenHost:monitorHost).appendChild(monitor);monitor.classList.remove('monitor-enter');requestAnimationFrame(()=>monitor.classList.add('monitor-enter'));}
+  let obsPreviewUpdatedAt = 0;
+  async function refreshObsPreview(){try{const state=await api('/obs-preview');if(state.imageData){if(state.updatedAt!==obsPreviewUpdatedAt){obsPreviewImage.src=state.imageData;obsPreviewUpdatedAt=state.updatedAt;}obsPreviewImage.hidden=false;programFrame.hidden=true;programLabel.textContent='Эфирный экран · OBS';}else{obsPreviewImage.hidden=true;programFrame.hidden=false;programLabel.textContent=state.enabled?(state.error||'Подключение к OBS…'):'Эфирный экран';}}catch{}}
+  document.getElementById('editMode').onclick=()=>setStudioMode('edit');document.getElementById('screenMode').onclick=()=>setStudioMode('screen');
+  chatTargetsEl.onchange=()=>{selectedChatTarget=Number(chatTargetsEl.value)||0;renderModerationChat();};document.getElementById('addChatTarget').onclick=()=>{const raw=prompt('Канал в формате twitch:ch4rov или youtube:ID-видео','twitch:');if(!raw)return;const [platform,channel]=raw.trim().split(':');if(!['twitch','youtube'].includes(platform)||!channel)return alert('Используй twitch:имя_канала или youtube:ID_видео');chatTargets.push({platform,channel});selectedChatTarget=chatTargets.length-1;persistChatTargets();renderModerationChat();};document.getElementById('removeChatTarget').onclick=()=>{if(chatTargets.length===1)return alert('Оставь хотя бы один канал');chatTargets.splice(selectedChatTarget,1);persistChatTargets();renderModerationChat();};
+  setStudioMode('edit');renderModerationChat();refreshObsPreview();setInterval(refreshObsPreview,1750);
+  document.querySelectorAll('.tool').forEach(button => button.onclick = () => { activeTool = activeTool === button.dataset.tool ? null : button.dataset.tool; document.querySelectorAll('.tool').forEach(item => item.classList.toggle('active', item.dataset.tool === activeTool)); if(activeTool)renderForm();else closeForm(); });
 
-  async function api(path, opts){
-    const res = await fetch('/api/admin'+path, { headers: {'Content-Type':'application/json'}, ...opts });
-    if(!res.ok) throw new Error('HTTP '+res.status);
-    return res.status===204 ? null : res.json();
+  async function api(path, options={}){
+    const response = await fetch('/api/admin' + path, {headers:{'Content-Type':'application/json'}, ...options});
+    if(!response.ok){ const data = await response.json().catch(()=>null); throw new Error(data?.error || 'HTTP ' + response.status); }
+    return response.status === 204 ? null : response.json();
   }
+  function resetProfileWorkspace(){selectedId=null;interactiveId=null;dragging=null;draggedLayerId=null;collapsedFolders.clear();closeForm();}
+  function renderProfileBar(){const select=document.getElementById('profileSelect'),active=profileState.profiles.find(profile=>profile.id===profileState.activeProfileId);select.innerHTML=profileState.profiles.map(profile=>`<option value="${escapeHtml(profile.id)}" ${profile.id===profileState.activeProfileId?'selected':''}>${escapeHtml(profile.name)} · ${Number(profile.sourceCount)||0}</option>`).join('');document.getElementById('deleteProfile').disabled=!active||active.isDefault;}
+  async function selectProfile(id){if(!id||id===profileState.activeProfileId)return;try{await api('/profiles/active',{method:'PATCH',body:JSON.stringify({id})});resetProfileWorkspace();await refresh();}catch(error){alert('Не удалось переключить профиль: '+error.message);renderProfileBar();}}
+  async function createProfile(){const name=prompt('Название нового пустого профиля');if(name===null)return;try{await api('/profiles',{method:'POST',body:JSON.stringify({name})});resetProfileWorkspace();await refresh();}catch(error){alert('Не удалось создать профиль: '+error.message);}}
+  async function exportProfile(){const active=profileState.profiles.find(profile=>profile.id===profileState.activeProfileId);if(!active)return;try{const response=await fetch('/api/admin/profiles/'+encodeURIComponent(active.id)+'/export');if(!response.ok){const data=await response.json().catch(()=>null);throw new Error(data?.error||'HTTP '+response.status);}const blob=await response.blob(),link=document.createElement('a'),name=String(active.name||'profile').replace(/[\\/:*?"<>|]+/g,'-')||'profile';link.href=URL.createObjectURL(blob);link.download=name+'.obs-overlay-profile.json';document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(link.href),0);}catch(error){alert('Не удалось экспортировать профиль: '+error.message);}}
+  async function importProfile(file){if(!file)return;if(file.size>2*1024*1024){alert('Файл профиля больше 2 МБ');return;}try{const payload=JSON.parse(await file.text());await api('/profiles/import',{method:'POST',body:JSON.stringify(payload)});resetProfileWorkspace();await refresh();}catch(error){alert('Не удалось импортировать профиль: '+(error.message||'проверь файл'));}}
+  document.getElementById('profileSelect').onchange=event=>selectProfile(event.target.value);document.getElementById('newProfile').onclick=createProfile;document.getElementById('exportProfile').onclick=exportProfile;document.getElementById('importProfile').onclick=()=>document.getElementById('profileFile').click();document.getElementById('profileFile').onchange=event=>{const input=event.currentTarget;const file=input.files?.[0];input.value='';importProfile(file);};document.getElementById('deleteProfile').onclick=async()=>{const active=profileState.profiles.find(profile=>profile.id===profileState.activeProfileId);if(!active||active.isDefault)return;if(!confirm(`Удалить профиль «${active.name}» вместе со всеми его слоями?`))return;try{await api('/profiles/'+encodeURIComponent(active.id),{method:'DELETE'});resetProfileWorkspace();await refresh();}catch(error){alert('Не удалось удалить профиль: '+error.message);}};
   async function uploadFile(file){
-    const fd = new FormData(); fd.append('file', file);
-    const res = await fetch('/api/admin/upload', { method:'POST', body: fd });
-    if(!res.ok) throw new Error((await res.json()).error || 'upload_failed');
-    return res.json();
+    if(file.size > 30 * 1024 * 1024) throw new Error('Файл больше 30 МБ');
+    const form = new FormData(); form.append('file', file);
+    const response = await fetch('/api/admin/upload',{method:'POST',body:form});
+    const data = await response.json().catch(()=>({}));
+    if(!response.ok) throw new Error(data.error === 'LIMIT_FILE_SIZE' ? 'Файл больше 30 МБ' : (data.error || 'Не удалось загрузить файл'));
+    return data;
   }
+  function setStatus(message, state=''){ const status = document.getElementById('formStatus'); if(status){status.textContent=message;status.className='form-status '+state;} }
+  function closeForm(){formHost.hidden=true;formHost.innerHTML='';}
+  function formShell(title, content){ formHost.hidden=false;formHost.innerHTML = `<div class="form-title">${title}</div>${content}<div id="formStatus" class="form-status"></div>`; }
+  function folderSelect(){ return `<div class="field"><label>Папка / группа</label><select id="parentId"><option value="">Без папки</option>${currentDocs.filter(item=>item.type==='folder').map(item=>`<option value="${escapeHtml(item.id)}">${escapeHtml(item.name || 'Папка')}</option>`).join('')}</select></div>`; }
+  function selectedParent(){ return document.getElementById('parentId')?.value || null; }
+  function sourceName(id, fallback){ return document.getElementById(id)?.value.trim() || fallback; }
+  async function createLayer(data, ok='Добавлено ✓'){ try { await api('/sources',{method:'POST',body:JSON.stringify(data)}); setStatus(ok,'ok'); } catch(error) { setStatus('Ошибка: ' + error.message,'error'); } }
 
   function renderForm(){
-    const host = document.getElementById('formHost');
-    if(activeTab==='image' || activeTab==='video'){
-      host.innerHTML = `
-        <div class="row">
-          <div class="field"><label>Файл (${activeTab==='image'?'jpg/png/gif/webp':'mp4/webm'})</label><input type="file" id="fFile" accept="${activeTab==='image'?'image/*':'video/mp4,video/webm'}"></div>
-          <div class="field"><label>Название</label><input type="text" id="fName" placeholder="напр. Логотип"></div>
-        </div>
-        <div class="row" style="margin-top:8px;"><div class="field">${parentFolderField()}</div></div>
-        <div class="row" style="margin-top:8px;"><button id="fAdd" disabled>Загрузить и добавить</button><span class="muted" id="fStatus"></span></div>`;
-      const fileInput = document.getElementById('fFile'), addBtn = document.getElementById('fAdd');
-      fileInput.onchange = () => addBtn.disabled = !fileInput.files[0];
-      addBtn.onclick = async () => {
-        const file = fileInput.files[0]; if(!file) return;
-        addBtn.disabled = true; document.getElementById('fStatus').textContent = 'Загрузка…';
-        try{
-          const up = await uploadFile(file);
-          await api('/sources', { method:'POST', body: JSON.stringify({
-            type: activeTab, url: up.url, name: document.getElementById('fName').value || file.name,
-            parentId: selectedParentId(), x:100,y:100,w:400,h: activeTab==='video'?225:300, rot:0
-          })});
-          document.getElementById('fStatus').textContent = 'Добавлено ✓';
-          fileInput.value=''; document.getElementById('fName').value='';
-        }catch(e){ document.getElementById('fStatus').textContent = 'Ошибка: '+e.message; }
-        addBtn.disabled = false;
-      };
-    } else if(activeTab==='text'){
-      host.innerHTML = `
-        <div class="row">
-          <div class="field" style="flex:2;"><label>Текст</label><input type="text" id="tText" placeholder="Напр. !команды"></div>
-          <div class="field"><label>Цвет</label><input type="text" id="tColor" value="#ffffff"></div>
-          <div class="field"><label>Размер шрифта</label><input type="number" id="tSize" value="36"></div>
-        </div>
-        <div class="row" style="margin-top:8px;"><div class="field">${parentFolderField()}</div></div>
-        <div class="row" style="margin-top:8px;"><button id="tAdd">Добавить текст</button></div>`;
-      document.getElementById('tAdd').onclick = async () => {
-        const text = document.getElementById('tText').value.trim(); if(!text) return;
-        await api('/sources', { method:'POST', body: JSON.stringify({
-          type:'text', text, color: document.getElementById('tColor').value||'#fff',
-          fontSize: Number(document.getElementById('tSize').value)||36,
-          name:'Текст: '+text.slice(0,20), parentId:selectedParentId(), x:200,y:200,w:500,h:120,rot:0
-        })});
-        document.getElementById('tText').value='';
-      };
-    } else if(activeTab==='alert'){
-      host.innerHTML = `
-        <div class="row">
-          <div class="field" style="flex:2;"><label>Текст алерта</label><input type="text" id="aText" placeholder="Иван задонатил 100₽!"></div>
-          <div class="field"><label>Показывать, сек</label><input type="number" id="aDur" value="8"></div>
-        </div>
-        <div class="row" style="margin-top:8px;"><div class="field"><label>Картинка (опционально)</label><input type="file" id="aFile" accept="image/*"></div></div>
-        <div class="row" style="margin-top:8px;"><div class="field">${parentFolderField()}</div></div>
-        <div class="row" style="margin-top:8px;"><button id="aAdd">Запустить алерт</button><span class="muted" id="aStatus"></span></div>`;
-      document.getElementById('aAdd').onclick = async () => {
-        const text = document.getElementById('aText').value.trim(); if(!text) return;
-        document.getElementById('aStatus').textContent = 'Запуск…';
-        try{
-          let imageUrl = null;
-          const f = document.getElementById('aFile').files[0];
-          if(f){ const up = await uploadFile(f); imageUrl = up.url; }
-          const dur = (Number(document.getElementById('aDur').value)||8)*1000;
-          await api('/sources', { method:'POST', body: JSON.stringify({
-            type:'alert', text, imageUrl, color:'#fff', fontSize:40, bg:'rgba(20,20,30,.55)',
-            name:'Алерт: '+text.slice(0,20), parentId:selectedParentId(), x:660,y:80,w:600,h:220,rot:0,
-            until: Date.now()+dur
-          })});
-          document.getElementById('aStatus').textContent = 'Запущен ✓';
-          document.getElementById('aText').value='';
-        }catch(e){ document.getElementById('aStatus').textContent = 'Ошибка: '+e.message; }
-      };
-    } else if(activeTab==='iframe'){
-      host.innerHTML = `
-        <div class="row">
-          <div class="field" style="flex:2;"><label>URL страницы или виджета</label><input type="text" id="iUrl" placeholder="https://example.com/widget"></div>
-          <div class="field"><label>Название</label><input type="text" id="iName" placeholder="Например, чат"></div>
-        </div>
-        <div class="row" style="margin-top:8px;"><div class="field">${parentFolderField()}</div></div>
-        <div class="row" style="margin-top:8px;"><button id="iAdd">Добавить iframe</button><span class="muted" id="iStatus"></span></div>`;
-      document.getElementById('iAdd').onclick = async () => {
-        const url = document.getElementById('iUrl').value.trim();
-        try{
-          const parsed = new URL(url);
-          if(!['http:','https:'].includes(parsed.protocol)) throw new Error('URL должен начинаться с http:// или https://');
-          await api('/sources', { method:'POST', body: JSON.stringify({
-            type:'iframe', url:parsed.href, name:document.getElementById('iName').value.trim() || 'iframe',
-            parentId:selectedParentId(), x:100,y:100,w:500,h:300,rot:0
-          })});
-          document.getElementById('iStatus').textContent = 'Добавлено';
-          document.getElementById('iUrl').value='';
-        }catch(e){ document.getElementById('iStatus').textContent = 'Ошибка: '+e.message; }
-      };
-    }
+    if(activeTool === 'media'){
+      formShell('Image / Video', `<div class="field"><label>Файл · Accepted formats: .jpg, .png, .gif, .mp4, .webm, .ogv, .ogg · до 30 МБ</label><input id="mediaFile" type="file" accept=".jpg,.jpeg,.png,.gif,.mp4,.webm,.ogv,.ogg"></div><div class="field"><label>Название слоя</label><input id="mediaName" type="text" maxlength="100" placeholder="Например, логотип"></div>${folderSelect()}<div class="button-row"><button id="addMedia" class="primary">Загрузить</button></div>`);
+      document.getElementById('addMedia').onclick = async () => { const file = document.getElementById('mediaFile').files[0]; if(!file) return setStatus('Выбери файл','error'); setStatus('Загрузка…'); try{ const uploaded=await uploadFile(file); const extension=file.name.split('.').pop().toLowerCase(); const video=/^(mp4|webm|ogv|ogg)$/.test(extension); await createLayer({type:video?'video':'image',url:uploaded.url,name:sourceName('mediaName',file.name),parentId:selectedParent(),x:100,y:100,w:video?640:400,h:video?360:300,rot:0}); }catch(error){setStatus('Ошибка: '+error.message,'error');} };
+    } else if(activeTool === 'text'){
+      formShell('Текст', `<div class="field"><label>Текст</label><input id="textValue" type="text" maxlength="1000" placeholder="Например, !команды"></div><div class="row"><div class="field"><label>Цвет</label><input id="textColor" type="text" value="#ffffff"></div><div class="field"><label>Размер</label><input id="textSize" type="number" min="6" max="300" value="42"></div></div>${folderSelect()}<div class="button-row"><button id="addText" class="primary">Добавить текст</button></div>`);
+      document.getElementById('addText').onclick=()=>{const text=document.getElementById('textValue').value.trim();if(!text)return setStatus('Введи текст','error');createLayer({type:'text',text,color:document.getElementById('textColor').value,fontSize:Number(document.getElementById('textSize').value)||42,name:'Текст: '+text.slice(0,20),parentId:selectedParent(),x:200,y:200,w:520,h:120,rot:0});};
+    } else if(activeTool === 'timer'){
+      formShell('Таймер и текст', `<div class="field"><label>Подпись</label><input id="timerText" type="text" maxlength="1000" placeholder="До конца раунда"></div><div class="row"><div class="field"><label>Режим</label><select id="timerMode"><option value="countdown">Обратный отсчёт</option><option value="countup">Секундомер</option></select></div><div class="field"><label>Длительность, сек</label><input id="timerDuration" type="number" min="0" max="604800" value="300"></div></div><div class="row"><div class="field"><label>Цвет</label><input id="timerColor" type="text" value="#ffffff"></div><div class="field"><label>Размер</label><input id="timerSize" type="number" min="6" max="300" value="46"></div></div>${folderSelect()}<div class="button-row"><button id="addTimer" class="primary">Запустить таймер</button></div>`);
+      document.getElementById('addTimer').onclick=()=>{const text=document.getElementById('timerText').value.trim();if(!text)return setStatus('Добавь подпись','error');createLayer({type:'timer',text,timerMode:document.getElementById('timerMode').value,duration:Number(document.getElementById('timerDuration').value)||0,startedAt:Date.now(),color:document.getElementById('timerColor').value,fontSize:Number(document.getElementById('timerSize').value)||46,name:'Таймер: '+text.slice(0,20),parentId:selectedParent(),x:200,y:200,w:520,h:150,rot:0});};
+    } else if(activeTool === 'slider'){
+      formShell('Info Slider', `<div class="field"><label>Изображения — минимум 2, до 20</label><input id="sliderFiles" type="file" multiple accept=".jpg,.jpeg,.png,.gif"></div><div class="row"><div class="field"><label>Название</label><input id="sliderName" type="text" maxlength="100" placeholder="Баннеры"></div><div class="field"><label>Смена, сек</label><input id="sliderInterval" type="number" min="1" max="3600" value="8"></div></div>${folderSelect()}<div class="button-row"><button id="addSlider" class="primary">Загрузить слайдер</button></div>`);
+      document.getElementById('addSlider').onclick=async()=>{const files=[...document.getElementById('sliderFiles').files];if(files.length<2)return setStatus('Выбери минимум два изображения','error');if(files.length>20)return setStatus('Максимум 20 изображений','error');setStatus('Загрузка '+files.length+' файлов…');try{const items=[];for(const file of files)items.push((await uploadFile(file)).url);await createLayer({type:'slider',items,interval:Number(document.getElementById('sliderInterval').value)||8,name:sourceName('sliderName','Info Slider'),parentId:selectedParent(),x:100,y:100,w:800,h:220,rot:0});}catch(error){setStatus('Ошибка: '+error.message,'error');}};
+    } else if(activeTool === 'embed'){
+      formShell('Видео или стрим по ссылке', `<div class="field"><label>YouTube, Twitch или прямая embed-ссылка</label><input id="embedUrl" type="text" maxlength="2048" placeholder="https://youtube.com/watch?v=…"></div><div class="field"><label>Название слоя</label><input id="embedName" type="text" maxlength="100" placeholder="Например, трейлер"></div>${folderSelect()}<p class="section-help">Twitch-видео требует HTTPS-домен оверлея.</p><div class="button-row"><button id="addEmbed" class="primary">Добавить видео</button></div>`);
+      document.getElementById('addEmbed').onclick=()=>{const url=document.getElementById('embedUrl').value.trim();if(!url)return setStatus('Вставь ссылку','error');createLayer({type:'embed',url,name:sourceName('embedName','Видео / стрим'),parentId:selectedParent(),x:100,y:100,w:640,h:360,rot:0});};
+    } else if(activeTool === 'chat'){
+      formShell('Чат', `<div class="row"><div class="field"><label>Платформа</label><select id="chatPlatform"><option value="twitch">Twitch</option><option value="youtube">YouTube</option></select></div><div class="field"><label id="chatLabel">Канал Twitch</label><input id="chatChannel" type="text" maxlength="160" placeholder="например, ch4rov"></div></div><div class="field"><label>Название слоя</label><input id="chatName" type="text" maxlength="100" placeholder="Чат"></div>${folderSelect()}<p class="section-help" id="chatHint">Настоящий Twitch-чат работает только с HTTPS-доменом, не с LAN-IP.</p><div class="button-row"><button id="addChat" class="primary">Добавить чат</button></div>`);
+      const platform=document.getElementById('chatPlatform');const syncChat=()=>{const youtube=platform.value==='youtube';document.getElementById('chatLabel').textContent=youtube?'ID активной трансляции YouTube':'Канал Twitch';document.getElementById('chatChannel').placeholder=youtube?'например, dQw4w9WgXcQ':'например, ch4rov';document.getElementById('chatHint').textContent=youtube?'YouTube показывает live chat только для идущей трансляции.':'Настоящий Twitch-чат работает только с HTTPS-доменом, не с LAN-IP.';};platform.onchange=syncChat;
+      document.getElementById('addChat').onclick=()=>{const channel=document.getElementById('chatChannel').value.trim();if(!channel)return setStatus('Укажи канал или ID','error');createLayer({type:'chat',platform:platform.value,channel,name:sourceName('chatName',platform.value==='twitch'?'Чат Twitch':'Чат YouTube'),parentId:selectedParent(),x:1380,y:300,w:460,h:680,rot:0});};
+    } else if(activeTool === 'iframe'){
+      formShell('iframe-виджет', `<div class="field"><label>URL виджета</label><input id="iframeUrl" type="text" maxlength="2048" placeholder="https://service.example/widget"></div><div class="field"><label>Название слоя</label><input id="iframeName" type="text" maxlength="100" placeholder="Например, донаты"></div>${folderSelect()}<p class="section-help">Виджет появится и в превью. Если сервис запрещает iframe, это ограничение самого сервиса.</p><div class="button-row"><button id="addIframe" class="primary">Добавить iframe</button></div>`);
+      document.getElementById('addIframe').onclick=()=>{const url=document.getElementById('iframeUrl').value.trim();if(!url)return setStatus('Вставь URL','error');createLayer({type:'iframe',url,name:sourceName('iframeName','iframe'),parentId:selectedParent(),x:100,y:100,w:600,h:350,rot:0});};
+    } else closeForm();
   }
 
-  function parentFolderField(){
-    const folders = currentDocs.filter(source => source.type === 'folder');
-    return `<label>Папка</label><select id="fParent"><option value="">Без папки</option>${folders.map(folder => `<option value="${escapeHtml(folder.id)}">${escapeHtml(folder.name || 'Папка')}</option>`).join('')}</select>`;
-  }
-  function selectedParentId(){ return document.getElementById('fParent')?.value || null; }
-  function escapeHtml(value){ return String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char])); }
+  function orderedChildren(docs,parentId,descending=false){return docs.filter(source=>(source.parentId||null)===parentId).sort((a,b)=>{const diff=(Number(a.z)||0)-(Number(b.z)||0);return descending?-diff:diff;});}
+  function flattenForPreview(docs){const output=[],visited=new Set();function visit(parentId,inheritedVisible){/* Low z is painted first. Folders always retain their children in this traversal, even when hidden/collapsed, so the preview has the exact public stacking order. */orderedChildren(docs,parentId).forEach(source=>{if(visited.has(source.id))return;visited.add(source.id);const visible=inheritedVisible&&source.visible!==false;if(source.type==='folder')visit(source.id,visible);else output.push({source,visible});});}visit(null,true);return output;}
+  function timerValue(source){const elapsed=Math.max(0,Math.floor((Date.now()-Number(source.startedAt||Date.now()))/1000));const seconds=source.timerMode==='countup'?elapsed:Math.max(0,Number(source.duration||0)-elapsed);return String(Math.floor(seconds/3600)).padStart(2,'0')+':'+String(Math.floor(seconds%3600/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');}
+  function youtubeUrl(id){return 'https://www.youtube.com/embed/'+encodeURIComponent(id)+'?autoplay=1&mute=1&playsinline=1&enablejsapi=1&origin='+encodeURIComponent(location.origin);}
+  function playerUrl(source){try{const url=new URL(source.url);const host=url.hostname.replace(/^www\./,'').toLowerCase();if(host==='youtu.be'){const id=url.pathname.split('/').filter(Boolean)[0];if(id)return youtubeUrl(id);}if(host==='youtube.com'||host==='m.youtube.com'){const id=url.searchParams.get('v')||url.pathname.match(/\/(?:embed|live|shorts)\/([^/?]+)/)?.[1];if(id)return youtubeUrl(id);}if(host==='twitch.tv'||host.endsWith('.twitch.tv')){const channel=url.pathname.split('/').filter(Boolean)[0];if(channel)return 'https://player.twitch.tv/?channel='+encodeURIComponent(channel)+'&parent='+encodeURIComponent(location.hostname)+'&autoplay=true&muted=true';}}catch{}return source.url;}
+  function chatUrl(source){const host=location.hostname;return source.platform==='youtube'?'https://www.youtube.com/live_chat?v='+encodeURIComponent(source.channel)+'&embed_domain='+encodeURIComponent(host):'https://www.twitch.tv/embed/'+encodeURIComponent(source.channel)+'/chat?parent='+encodeURIComponent(host)+'&darkpopout';}
+  function escapeAttr(value){return String(value||'').replace(/[&<>'"]/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[char]));}
+  function widgetDocument(source,url){const html=source.iframeHtml?source.iframeHtml.split(source.url).join(url):`<div class="widget-container"><iframe src="${escapeAttr(url)}" scrolling="no" frameborder="0" allow="autoplay; fullscreen; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin"></iframe></div>`;const data=source.iframeData||'{}',fields=source.iframeFields||'[]',script=String(source.iframeJs||'').replace(/<\/script/gi,'<\\/script');return `<!doctype html><html><head><meta charset="utf-8"><style>html,body,.widget-container{margin:0;width:100%;height:100%;overflow:hidden;background:transparent}.widget-container>iframe{display:block;width:100%;height:100%;border:0}${source.iframeCss||''}</style></head><body>${html}<script>window.OVERLAY_DATA=${data};window.OVERLAY_FIELDS=${fields};${script}<\/script></body></html>`;}
+  function donationAlertsWidgetUrl(source,url){try{const remote=new URL(url),isWidget=['donationalerts.com','www.donationalerts.com'].includes(remote.hostname.toLowerCase())&&remote.pathname.startsWith('/widget/');return isWidget?'/api/public/donationalerts/'+encodeURIComponent(source.id)+remote.search+(remote.search?'&':'?')+'overlay=1':url;}catch{return url;}}
+  function createWidgetFrame(source,url){const frame=document.createElement('iframe');frame.title=source.name||'Виджет';frame.allow='autoplay; fullscreen; picture-in-picture';frame.referrerPolicy='strict-origin-when-cross-origin';const frameUrl=donationAlertsWidgetUrl(source,url),isDonationAlerts=frameUrl!==url;if(isDonationAlerts)frame.sandbox='allow-scripts allow-forms allow-popups allow-presentation allow-modals';if(source.iframeHtml||source.iframeCss||source.iframeJs||source.iframeFields||source.iframeData){frame.sandbox='allow-scripts allow-forms allow-popups allow-presentation';frame.srcdoc=widgetDocument(source,frameUrl);}else frame.src=frameUrl;return frame;}
+  function mediaMime(url){const extension=String(url||'').split('?')[0].split('.').pop().toLowerCase();return({mp4:'video/mp4',webm:'video/webm',ogv:'video/ogg',ogg:'video/ogg'})[extension]||'';}
+  function syncLoopingVideo(video,source){const anchor=Number(source.createdAt||Date.now()),sync=()=>{if(Number.isFinite(video.duration)&&video.duration>0){const position=Math.max(0,(Date.now()-anchor)/1000)%video.duration;if(Math.abs(video.currentTime-position)>1.2)video.currentTime=position;}video.play().catch(()=>{});};video.addEventListener('loadedmetadata',sync,{once:true});}
+  function previewContent(source){const node=document.createElement('div');node.className='preview-node';if(source.type==='image'){const image=document.createElement('img');image.src=source.url;image.alt=source.name||'';node.appendChild(image);}else if(source.type==='video'){const video=document.createElement('video'),media=document.createElement('source'),type=mediaMime(source.url);media.src=source.url;if(type)media.type=type;video.appendChild(media);video.autoplay=true;video.loop=true;video.muted=true;video.playsInline=true;video.preload='auto';video.controls=true;video.addEventListener('error',()=>node.classList.add('media-unavailable'));syncLoopingVideo(video,source);node.appendChild(video);}else if(source.type==='slider'){const image=document.createElement('img');image.src=source.items?.[0]||'';image.alt=source.name||'';node.appendChild(image);}else if(source.type==='iframe'||source.type==='embed'){node.appendChild(createWidgetFrame(source,source.type==='embed'?playerUrl(source):source.url));}else if(source.type==='chat'){node.classList.add('preview-chat');if(location.protocol==='https:'){const frame=document.createElement('iframe');frame.src=chatUrl(source);frame.title=source.platform==='youtube'?'YouTube chat':'Twitch chat';frame.allow='autoplay; fullscreen';node.appendChild(frame);}else{const title=document.createElement('strong');title.textContent=source.platform==='youtube'?'YouTube Chat':'Twitch Chat';const hint=document.createElement('span');hint.textContent='Для настоящего чата нужен HTTPS-домен; LAN http:// Twitch блокирует.';node.append(title,hint);}}else{node.classList.add('preview-text');if(source.type==='alert')node.classList.add('preview-alert');if(source.type==='alert'&&source.imageUrl){const image=document.createElement('img');image.src=source.imageUrl;image.alt='';node.appendChild(image);}const text=document.createElement('span');text.textContent=source.type==='timer'?source.text+' · '+timerValue(source):(source.text||'');text.style.color=source.color||'#fff';text.style.fontSize=Math.max(10,Number(source.fontSize)||36)+'px';node.appendChild(text);}return node;}
+  function sourceLabel(source){return {image:'Фото',video:'Видео',slider:'Слайдер',iframe:'iframe',embed:'Видео',chat:'Чат',alert:'Алерт',timer:'Таймер',text:'Текст'}[source.type]||source.type;}
+  function previewContentKey(source){const content={...source};['x','y','w','h','rot','z','visible','locked','name','parentId'].forEach(key=>delete content[key]);return JSON.stringify(content);}
+  function fitPreview(){const rect=previewEl.getBoundingClientRect();previewScale=Math.max(.01,rect.width/1920);previewStage.style.transform='scale('+previewScale+')';}
+  function applyPreviewBox(box,source,visible){if(source.locked&&interactiveId===source.id)interactiveId=null;const interactive=source.id===interactiveId;box._source=source;box._visible=visible;box.className='pbox'+(source.id===selectedId?' selected':'')+(interactive?' interactive':'')+(source.locked?' locked':'');box.style.opacity=visible?'1':'.28';box.style.left=(Number(source.x)||0)+'px';box.style.top=(Number(source.y)||0)+'px';box.style.width=(Number(source.w)||300)+'px';box.style.height=(Number(source.h)||200)+'px';box.style.transform='rotate('+(Number(source.rot)||0)+'deg)';box.querySelector('.preview-badge').textContent=sourceLabel(source)+(source.locked?' · 🔒':'');const actionScale=Math.min(5,1/previewScale);box.querySelector('.preview-actions').style.transform='scale('+actionScale+')';box.querySelector('.preview-badge').style.transform='scale('+actionScale+')';box.querySelectorAll('.resize-handle').forEach(handle=>handle.style.transform='scale('+actionScale+')');const interact=box.querySelector('.preview-action.interact'),lock=box.querySelector('.preview-action.lock'),hide=box.querySelector('.preview-action.hide'),remove=box.querySelector('.preview-action.delete');const show=(button,value)=>{if(button)button.style.display=value?'':'none';};if(interactive){show(interact,true);show(lock,false);show(hide,false);show(remove,false);interact.textContent='↩';interact.title='Выйти из управления содержимым';}else if(source.locked){show(interact,false);show(lock,true);show(hide,true);show(remove,false);lock.textContent='🔓';lock.title='Разблокировать слой';hide.textContent=source.visible===false?'◌':'◉';hide.title=source.visible===false?'Показать слой':'Скрыть слой';}else{show(interact,Boolean(interact));show(lock,true);show(hide,true);show(remove,true);if(interact){interact.textContent='↗';interact.title='Управлять содержимым';}lock.textContent='🔒';lock.title='Закрепить слой';hide.textContent=source.visible===false?'◌':'◉';hide.title=source.visible===false?'Показать слой':'Скрыть слой';}}
+  function deletePreviewSource(source){const suffix=source.type==='folder'?' вместе со всеми вложенными слоями':'';if(!confirm(`Удалить «${source.name||source.type}»${suffix}?`))return;api('/sources/'+source.id,{method:'DELETE'}).catch(error=>alert('Не удалось удалить: '+error.message));}
+  function createPreviewBox(source){const box=document.createElement('div');box.className='pbox';box.appendChild(previewContent(source));const badge=document.createElement('span');badge.className='preview-badge';box.appendChild(badge);const actions=document.createElement('div');actions.className='preview-actions';if(['iframe','embed','video','chat'].includes(source.type)){const interact=document.createElement('button');interact.className='preview-action interact';interact.type='button';interact.onclick=event=>{event.stopPropagation();if(box._source.locked)return;interactiveId=interactiveId===box._source.id?null:box._source.id;refreshPreviewChrome();};actions.appendChild(interact);}const lock=document.createElement('button');lock.className='preview-action lock';lock.type='button';lock.onclick=event=>{event.stopPropagation();api('/sources/'+box._source.id,{method:'PATCH',body:JSON.stringify({locked:!box._source.locked})}).catch(console.error);};const hide=document.createElement('button');hide.className='preview-action hide';hide.type='button';hide.onclick=event=>{event.stopPropagation();api('/sources/'+box._source.id,{method:'PATCH',body:JSON.stringify({visible:box._source.visible===false})}).catch(console.error);};const remove=document.createElement('button');remove.className='preview-action delete';remove.type='button';remove.title='Удалить';remove.textContent='×';remove.onclick=event=>{event.stopPropagation();deletePreviewSource(box._source);};actions.append(lock,hide,remove);box.appendChild(actions);['nw','n','ne','e','se','s','sw','w'].forEach(direction=>{const handle=document.createElement('span');handle.className='resize-handle '+direction;handle.dataset.resize=direction;box.appendChild(handle);});box.onpointerdown=event=>{if(event.target.closest('.preview-action'))return;const current=box._source;if(current.locked)return;if(box.classList.contains('interactive')&&!event.target.closest('.resize-handle'))return;event.preventDefault();const direction=event.target.closest('.resize-handle')?.dataset.resize;selectedId=current.id;previewNodes.forEach((entry,id)=>entry.box.classList.toggle('selected',id===current.id));dragging={id:current.id,mode:direction?'resize':'move',direction,startX:event.clientX,startY:event.clientY,ox:Number(current.x)||0,oy:Number(current.y)||0,ow:Number(current.w)||300,oh:Number(current.h)||200,scale:previewScale};window.addEventListener('pointermove',onMove);window.addEventListener('pointerup',onUp);};return box;}
+  function refreshPreviewChrome(){previewNodes.forEach(entry=>applyPreviewBox(entry.box,entry.box._source,entry.box._visible));}
+  function paintPreview(docs){fitPreview();const wanted=new Set();let stack=0;flattenForPreview(docs).forEach(({source,visible})=>{wanted.add(source.id);const key=previewContentKey(source);let entry=previewNodes.get(source.id);if(!entry||entry.key!==key){entry?.box.remove();entry={box:createPreviewBox(source),key};previewNodes.set(source.id,entry);}applyPreviewBox(entry.box,source,visible);entry.box.style.zIndex=String(stack++);if(!entry.box.isConnected)previewStage.appendChild(entry.box);});for(const [id,entry] of previewNodes){if(!wanted.has(id)){entry.box.remove();previewNodes.delete(id);}}}
+  function snapToCanvas(patch,source){const w=(patch.w??Number(source.w))||300,h=(patch.h??Number(source.h))||200;for(const [key,targets] of [['x',[0,960-w/2,1920-w]],['y',[0,540-h/2,1080-h]]]){if(patch[key]===undefined)continue;const target=targets.find(value=>Math.abs(patch[key]-value)<=14);if(target!==undefined)patch[key]=Math.round(target);}return patch;}
+  function gesturePatch(event){const dx=(event.clientX-dragging.startX)/dragging.scale,dy=(event.clientY-dragging.startY)/dragging.scale;let patch;if(dragging.mode==='move')patch={x:Math.round(dragging.ox+dx),y:Math.round(dragging.oy+dy)};else{const d=dragging.direction;let{x,y,w,h}= {x:dragging.ox,y:dragging.oy,w:dragging.ow,h:dragging.oh};if(d.includes('e'))w=Math.max(20,dragging.ow+dx);if(d.includes('s'))h=Math.max(20,dragging.oh+dy);if(d.includes('w')){w=Math.max(20,dragging.ow-dx);x=dragging.ox+dragging.ow-w;}if(d.includes('n')){h=Math.max(20,dragging.oh-dy);y=dragging.oy+dragging.oh-h;}patch={x:Math.round(x),y:Math.round(y),w:Math.round(w),h:Math.round(h)};}return event.ctrlKey?snapToCanvas(patch,previewNodes.get(dragging.id)?.box._source||{}):patch;}
+  function onMove(event){if(!dragging)return;const patch=gesturePatch(event),box=previewNodes.get(dragging.id)?.box;if(box){box.style.left=patch.x+'px';box.style.top=patch.y+'px';if(patch.w)box.style.width=patch.w+'px';if(patch.h)box.style.height=patch.h+'px';}}
+  async function onUp(event){if(!dragging)return;const patch=gesturePatch(event),id=dragging.id;window.removeEventListener('pointermove',onMove);window.removeEventListener('pointerup',onUp);dragging=null;try{await api('/sources/'+id,{method:'PATCH',body:JSON.stringify(patch)});}catch(error){console.error(error);}}
+  function nudgeSelected(dx,dy){const source=currentDocs.find(item=>item.id===selectedId);if(!source||source.type==='folder'||source.locked)return;const patch={x:Math.round((Number(source.x)||0)+dx),y:Math.round((Number(source.y)||0)+dy)};const box=previewNodes.get(source.id)?.box;if(box){box.style.left=patch.x+'px';box.style.top=patch.y+'px';}api('/sources/'+source.id,{method:'PATCH',body:JSON.stringify(patch)}).catch(console.error);}
+  document.addEventListener('keydown',event=>{const tag=document.activeElement?.tagName;if(['INPUT','TEXTAREA','SELECT'].includes(tag)||document.activeElement?.isContentEditable)return;const source=currentDocs.find(item=>item.id===selectedId);if(event.key==='Delete'&&source){event.preventDefault();deletePreviewSource(source);return;}const delta=event.ctrlKey?5:1;const move={ArrowLeft:[-delta,0],ArrowRight:[delta,0],ArrowUp:[0,-delta],ArrowDown:[0,delta]}[event.key];if(move){event.preventDefault();nudgeSelected(...move);}});
 
-  const listEl = document.getElementById('list');
-  const previewEl = document.getElementById('preview');
-  let dragging = null;
-
-  async function refresh(){
-    currentDocs = await api('/sources');
-    updateFolderSelect();
-    if(!dragging) paintPreview(currentDocs);
-    paintList(currentDocs);
-  }
-
-  function updateFolderSelect(){
-    const select = document.getElementById('fParent');
-    if(!select) return;
-    const selected = select.value;
-    select.innerHTML = `<option value="">Без папки</option>${currentDocs.filter(source => source.type === 'folder').map(folder => `<option value="${escapeHtml(folder.id)}">${escapeHtml(folder.name || 'Папка')}</option>`).join('')}`;
-    select.value = selected;
-  }
-
-  function orderedChildren(docs, parentId, descending){
-    return docs.filter(source => (source.parentId || null) === parentId).sort((a,b) => {
-      const difference = (Number(a.z) || 0) - (Number(b.z) || 0);
-      return descending ? -difference : difference;
-    });
-  }
-
-  function flattenForPreview(docs){
-    const output = [];
-    const visited = new Set();
-    function visit(parentId, inheritedVisible){
-      orderedChildren(docs, parentId, false).forEach(source => {
-        if(visited.has(source.id)) return;
-        visited.add(source.id);
-        const visible = inheritedVisible && source.visible !== false;
-        if(source.type === 'folder') visit(source.id, visible);
-        else output.push({source, visible});
-      });
-    }
-    visit(null, true);
-    return output;
-  }
-
-  function paintPreview(docs){
-    previewEl.innerHTML = '';
-    const rect = previewEl.getBoundingClientRect();
-    const scale = rect.width/1920;
-    flattenForPreview(docs).forEach(({source:s, visible}) => {
-      const b = document.createElement('div');
-      b.className = 'pbox' + (s.id === selectedId ? ' selected' : '');
-      b.style.opacity = visible ? '1' : '.3';
-      b.style.left = (s.x||0)*scale+'px'; b.style.top = (s.y||0)*scale+'px';
-      b.style.width = (s.w||300)*scale+'px'; b.style.height = (s.h||200)*scale+'px';
-      b.textContent = s.type==='image'?'Фото':s.type==='video'?'Видео':s.type==='iframe'?'iframe':s.type==='alert'?'Алерт':'Текст';
-      ['nw','n','ne','e','se','s','sw','w'].forEach(direction => {
-        const handle = document.createElement('span');
-        handle.className = 'resize-handle ' + direction;
-        handle.dataset.resize = direction;
-        b.appendChild(handle);
-      });
-      b.onpointerdown = (ev) => {
-        ev.preventDefault();
-        const direction = ev.target.closest('.resize-handle')?.dataset.resize;
-        selectedId = s.id;
-        dragging = {
-          id:s.id, mode:direction ? 'resize' : 'move', direction,
-          startX:ev.clientX, startY:ev.clientY, ox:Number(s.x)||0, oy:Number(s.y)||0,
-          ow:Number(s.w)||300, oh:Number(s.h)||200, scale
-        };
-        b.classList.add('selected');
-        window.addEventListener('pointermove', onMove);
-        window.addEventListener('pointerup', onUp);
-      };
-      previewEl.appendChild(b);
-    });
-  }
-
-  function gesturePatch(ev){
-    const dx=(ev.clientX-dragging.startX)/dragging.scale;
-    const dy=(ev.clientY-dragging.startY)/dragging.scale;
-    if(dragging.mode === 'move') return {x:Math.round(dragging.ox+dx),y:Math.round(dragging.oy+dy)};
-    const direction = dragging.direction;
-    let x=dragging.ox, y=dragging.oy, w=dragging.ow, h=dragging.oh;
-    if(direction.includes('e')) w=Math.max(20,dragging.ow+dx);
-    if(direction.includes('s')) h=Math.max(20,dragging.oh+dy);
-    if(direction.includes('w')){ w=Math.max(20,dragging.ow-dx); x=dragging.ox+dragging.ow-w; }
-    if(direction.includes('n')){ h=Math.max(20,dragging.oh-dy); y=dragging.oy+dragging.oh-h; }
-    return {x:Math.round(x),y:Math.round(y),w:Math.round(w),h:Math.round(h)};
-  }
-
-  function onMove(ev){
-    if(!dragging) return;
-    const patch = gesturePatch(ev);
-    const box = previewEl.querySelector('.pbox.selected');
-    if(box){
-      box.style.left=patch.x*dragging.scale+'px'; box.style.top=patch.y*dragging.scale+'px';
-      if(patch.w) box.style.width=patch.w*dragging.scale+'px';
-      if(patch.h) box.style.height=patch.h*dragging.scale+'px';
-    }
-  }
-  async function onUp(ev){
-    if(!dragging) return;
-    const patch = gesturePatch(ev);
-    const id = dragging.id;
-    window.removeEventListener('pointermove', onMove);
-    window.removeEventListener('pointerup', onUp);
-    dragging = null;
-    await api('/sources/'+id, { method:'PATCH', body: JSON.stringify(patch) });
-  }
-
-  function paintList(docs){
-    listEl.innerHTML = '';
-    if(!docs.length){ listEl.innerHTML = '<div class="empty">Пока нет слоёв. Добавь элемент или создай папку.</div>'; return; }
-    const rendered = new Set();
-
-    function appendSource(source, siblings, depth, container){
-      if(rendered.has(source.id)) return;
-      rendered.add(source.id);
-      const folder = source.type === 'folder';
-      const index = siblings.findIndex(item => item.id === source.id);
-      const row = document.createElement('div');
-      row.className = 'layer-row' + (folder ? ' folder' : '') + (source.id === selectedId ? ' selected' : '');
-      row.style.paddingLeft = (6 + depth * 15) + 'px';
-      const canHaveChildren = folder;
-      row.innerHTML = `
-        ${canHaveChildren ? `<button class="icon-btn collapse" aria-label="${collapsedFolders.has(source.id)?'Раскрыть папку':'Свернуть папку'}">${collapsedFolders.has(source.id)?'▸':'▾'}</button>` : ''}
-        <span class="layer-name">${folder?'📁 ':''}${escapeHtml(source.name || source.type)}</span>
-        ${folder?'':'<span class="layer-kind">'+escapeHtml(source.type)+'</span>'}
-        <label style="display:flex;align-items:center;margin:0;" title="Видимость"><input type="checkbox" class="vis" ${source.visible!==false?'checked':''} aria-label="Видимость"></label>
-        <div class="layer-actions">
-          <button class="icon-btn move-up" aria-label="Поднять выше" title="Поднять выше" ${index===0?'disabled':''}>↑</button>
-          <button class="icon-btn move-down" aria-label="Опустить ниже" title="Опустить ниже" ${index===siblings.length-1?'disabled':''}>↓</button>
-          <button class="icon-btn delete" aria-label="Удалить" title="Удалить">×</button>
-        </div>`;
-      container.appendChild(row);
-      const update = patch => api('/sources/'+source.id, { method:'PATCH', body:JSON.stringify(patch) });
-      row.querySelector('.vis').onchange = event => update({visible:event.target.checked});
-      row.querySelector('.delete').onclick = async () => {
-        if(folder && !confirm('Удалить папку вместе со всеми элементами внутри?')) return;
-        await api('/sources/'+source.id, {method:'DELETE'});
-      };
-      row.querySelector('.move-up').onclick = () => moveLayer(source, siblings, index, -1);
-      row.querySelector('.move-down').onclick = () => moveLayer(source, siblings, index, 1);
-      row.querySelector('.collapse')?.addEventListener('click', () => {
-        if(collapsedFolders.has(source.id)) collapsedFolders.delete(source.id);
-        else collapsedFolders.add(source.id);
-        paintList(currentDocs);
-      });
-      row.onclick = event => {
-        if(event.target.closest('button,input,label')) return;
-        selectedId = source.id;
-        paintPreview(currentDocs);
-        paintList(currentDocs);
-      };
-
-      if(folder){
-        const children = orderedChildren(docs, source.id, true);
-        if(children.length && !collapsedFolders.has(source.id)){
-          const childList = document.createElement('div'); childList.className='layer-children'; container.appendChild(childList);
-          children.forEach(child => appendSource(child, children, depth+1, childList));
-        }
-      } else {
-        const settings = document.createElement('details');
-        settings.className='layer-settings';
-        settings.innerHTML = `<summary>Положение и размер</summary><div class="grid4">
-          <div><label>X</label><input type="number" data-key="x" value="${Number(source.x)||0}"></div>
-          <div><label>Y</label><input type="number" data-key="y" value="${Number(source.y)||0}"></div>
-          <div><label>Ширина</label><input type="number" data-key="w" value="${Number(source.w)||300}"></div>
-          <div><label>Высота</label><input type="number" data-key="h" value="${Number(source.h)||200}"></div>
-        </div><div style="max-width:120px;margin-top:6px;"><label>Поворот</label><input type="number" data-key="rot" value="${Number(source.rot)||0}"></div>`;
-        settings.querySelectorAll('input').forEach(input => input.onchange = event => update({[event.target.dataset.key]:Number(event.target.value)||0}));
-        container.appendChild(settings);
-      }
-    }
-
-    function appendTree(parentId, depth){
-      const siblings = orderedChildren(docs, parentId, true);
-      siblings.forEach(source => appendSource(source, siblings, depth, listEl));
-    }
-    appendTree(null, 0);
-    docs.filter(source => !rendered.has(source.id)).forEach(source => appendSource(source, [source], 0, listEl));
-  }
-
-  async function moveLayer(source, siblings, index, offset){
-    const next = index + offset;
-    if(next < 0 || next >= siblings.length) return;
-    const ids = siblings.map(item => item.id);
-    [ids[index],ids[next]] = [ids[next],ids[index]];
-    await api('/sources/order', {method:'PATCH',body:JSON.stringify({parentId:source.parentId||null,ids})});
-  }
-
-  const folderCreator = document.getElementById('folderCreator');
-  document.getElementById('addFolder').onclick = () => {
-    folderCreator.hidden = false;
-    document.getElementById('folderName').focus();
-  };
-  document.getElementById('cancelFolder').onclick = () => {
-    folderCreator.hidden = true;
-    document.getElementById('folderName').value = '';
-  };
-  document.getElementById('saveFolder').onclick = async () => {
-    const input = document.getElementById('folderName');
-    const name = input.value.trim();
-    if(!name) return input.focus();
-    await api('/sources', {method:'POST',body:JSON.stringify({type:'folder',name})});
-    input.value = '';
-    folderCreator.hidden = true;
-  };
-
-  const socket = io({ path: '/socket.io/' });
-  socket.on('sources:changed', refresh);
-  refresh();
+  function editableFields(source){const fields=[`<label class="wide">Название<input data-key="name" data-value="text" type="text" maxlength="100" value="${escapeHtml(source.name||'')}"></label>`];if(source.type==='iframe'||source.type==='embed')fields.push(`<label class="wide">URL<input data-key="url" data-value="text" type="url" maxlength="2048" value="${escapeHtml(source.url||'')}"></label>`);if(source.type==='chat'){fields.push(`<label>Платформа<select data-key="platform" data-value="text"><option value="twitch" ${source.platform==='twitch'?'selected':''}>Twitch</option><option value="youtube" ${source.platform==='youtube'?'selected':''}>YouTube</option></select></label>`,`<label>Канал / ID<input data-key="channel" data-value="text" maxlength="160" value="${escapeHtml(source.channel||'')}"></label>`);}if(['text','timer','alert'].includes(source.type))fields.push(`<label class="wide">Текст<input data-key="text" data-value="text" maxlength="1000" value="${escapeHtml(source.text||'')}"></label>`,`<label>Цвет<input data-key="color" data-value="text" value="${escapeHtml(source.color||'#ffffff')}"></label>`,`<label>Размер<input data-key="fontSize" data-value="number" type="number" min="6" max="300" value="${Number(source.fontSize)||36}"></label>`);if(source.type==='timer')fields.push(`<label>Режим<select data-key="timerMode" data-value="text"><option value="countdown" ${source.timerMode==='countdown'?'selected':''}>Отсчёт</option><option value="countup" ${source.timerMode==='countup'?'selected':''}>Секундомер</option></select></label>`,`<label>Секунды<input data-key="duration" data-value="number" type="number" min="0" max="604800" value="${Number(source.duration)||0}"></label>`);if(source.type==='slider')fields.push(`<label>Смена, сек<input data-key="interval" data-value="number" type="number" min="1" max="3600" value="${Number(source.interval)||8}"></label>`);return fields.join('');}
+  function paintList(docs){listEl.innerHTML='';if(!docs.length){listEl.innerHTML='<div class="empty">Пока нет слоёв. Добавь первый инструмент слева.</div>';return;}const rendered=new Set(),sourceById=new Map(docs.map(source=>[source.id,source]));const hasRootPath=source=>{let node=source,seen=new Set();while(node.parentId){if(seen.has(node.id))return false;seen.add(node.id);node=sourceById.get(node.parentId);if(!node||node.type!=='folder')return false;}return true;};function appendSource(source,siblings,depth,container){if(rendered.has(source.id))return;rendered.add(source.id);const folder=source.type==='folder',index=siblings.findIndex(item=>item.id===source.id),row=document.createElement('div');row.className='layer-row'+(folder?' folder':'')+(source.id===selectedId?' selected':'');row.style.paddingLeft=(4+depth*13)+'px';row.innerHTML=`${folder?`<button class="icon-btn collapse" aria-label="${collapsedFolders.has(source.id)?'Раскрыть':'Свернуть'}">${collapsedFolders.has(source.id)?'▸':'▾'}</button>`:''}<span class="layer-name">${folder?'📁 ':''}${escapeHtml(source.name||source.type)}</span>${folder?'':`<span class="layer-kind">${escapeHtml(sourceLabel(source))}</span>`}<label title="Видимость"><input class="vis" type="checkbox" ${source.visible!==false?'checked':''}></label><div class="layer-actions"><button class="icon-btn up" title="Выше" ${index===0?'disabled':''}>↑</button><button class="icon-btn down" title="Ниже" ${index===siblings.length-1?'disabled':''}>↓</button><button class="icon-btn del" title="Удалить">×</button></div>`;container.appendChild(row);const update=patch=>api('/sources/'+source.id,{method:'PATCH',body:JSON.stringify(patch)});row.querySelector('.vis').onchange=event=>update({visible:event.target.checked}).catch(console.error);row.querySelector('.up').onclick=()=>moveLayer(source,siblings,index,-1);row.querySelector('.down').onclick=()=>moveLayer(source,siblings,index,1);row.querySelector('.del').onclick=()=>{if(selectedId===source.id)selectedId=null;deletePreviewSource(source);};row.querySelector('.collapse')?.addEventListener('click',()=>{collapsedFolders.has(source.id)?collapsedFolders.delete(source.id):collapsedFolders.add(source.id);paintList(currentDocs);});row.onclick=event=>{if(event.target.closest('button,input,label'))return;selectedId=source.id;paintPreview(currentDocs);paintList(currentDocs);};if(folder){const children=orderedChildren(docs,source.id,true);if(children.length&&!collapsedFolders.has(source.id)){const childList=document.createElement('div');childList.className='layer-children';container.appendChild(childList);children.forEach(child=>appendSource(child,children,depth+1,childList));}}else{const settings=document.createElement('details');settings.className='layer-settings';settings.innerHTML=`<summary>Редактировать</summary><div class="edit-fields">${editableFields(source)}</div><div class="grid4"><label>X<input data-key="x" data-value="number" type="number" value="${Number(source.x)||0}"></label><label>Y<input data-key="y" data-value="number" type="number" value="${Number(source.y)||0}"></label><label>W<input data-key="w" data-value="number" type="number" value="${Number(source.w)||300}"></label><label>H<input data-key="h" data-value="number" type="number" value="${Number(source.h)||200}"></label></div><div class="rotation"><label>Поворот<input data-key="rot" data-value="number" type="number" value="${Number(source.rot)||0}"></label></div>`;settings.querySelectorAll('[data-key]').forEach(input=>input.onchange=event=>{const field=event.target;const value=field.dataset.value==='number'?Number(field.value)||0:field.value.trim();update({[field.dataset.key]:value}).catch(error=>alert('Не удалось сохранить: '+error.message));});container.appendChild(settings);}}function appendTree(parentId,depth){const siblings=orderedChildren(docs,parentId,true);siblings.forEach(source=>appendSource(source,siblings,depth,listEl));}appendTree(null,0);docs.filter(source=>!rendered.has(source.id)&&!hasRootPath(source)).forEach(source=>appendSource(source,[source],0,listEl));}
+  function defaultWidgetHtml(source){return `<div class="widget-container">\n  <iframe src="${escapeAttr(source.url)}" scrolling="no" frameborder="0"></iframe>\n</div>`;}
+  function iframeEditor(source){const values={html:source.iframeHtml||defaultWidgetHtml(source),css:source.iframeCss||'',js:source.iframeJs||'',fields:source.iframeFields||'[]',data:source.iframeData||'{}'};return `<section class="code-editor" data-widget-editor="${source.id}"><div class="code-tabs">${[['html','HTML'],['css','CSS'],['js','JS'],['fields','FIELDS'],['data','DATA']].map(([key,label],index)=>`<button class="code-tab ${index===0?'active':''}" type="button" data-tab="${key}">${label}</button>`).join('')}</div>${Object.entries(values).map(([key,value],index)=>`<div class="code-pane ${index===0?'active':''}" data-pane="${key}"><textarea data-code="${key}" spellcheck="false">${escapeHtml(value)}</textarea></div>`).join('')}<div class="code-save-row"><small>Код выполняется в изолированном iframe. Сохранение намеренно перезапускает только этот виджет.</small><button class="primary code-save" type="button">Сохранить</button><button class="secondary code-reset" type="button" title="Вернуть обычный iframe по URL">Сброс</button></div></section>`;}
+  function renderLayerSettings(source,update){const settings=document.createElement('section');settings.className='layer-settings visible';settings.innerHTML=`<h3>Свойства «${escapeHtml(source.name||source.type)}»</h3><div class="edit-fields">${editableFields(source)}</div><div class="grid4"><label>X<input data-key="x" data-value="number" type="number" value="${Number(source.x)||0}"></label><label>Y<input data-key="y" data-value="number" type="number" value="${Number(source.y)||0}"></label><label>W<input data-key="w" data-value="number" type="number" value="${Number(source.w)||300}"></label><label>H<input data-key="h" data-value="number" type="number" value="${Number(source.h)||200}"></label></div><div class="rotation"><label>Поворот<input data-key="rot" data-value="number" type="number" value="${Number(source.rot)||0}"></label></div>${(source.type==='iframe'||source.type==='embed')?iframeEditor(source):''}`;settings.querySelectorAll('[data-key]').forEach(input=>input.onchange=event=>{const field=event.target,value=field.dataset.value==='number'?Number(field.value)||0:field.value.trim();update({[field.dataset.key]:value}).catch(error=>alert('Не удалось сохранить: '+error.message));});settings.querySelectorAll('.code-tab').forEach(button=>button.onclick=()=>{settings.querySelectorAll('.code-tab,.code-pane').forEach(item=>item.classList.remove('active'));button.classList.add('active');settings.querySelector(`[data-pane="${button.dataset.tab}"]`).classList.add('active');});settings.querySelector('.code-save')?.addEventListener('click',()=>{const patch={};settings.querySelectorAll('[data-code]').forEach(field=>patch['iframe'+field.dataset.code[0].toUpperCase()+field.dataset.code.slice(1)]=field.value);update(patch).catch(error=>alert('Код не сохранён: '+error.message));});settings.querySelector('.code-reset')?.addEventListener('click',()=>{if(!confirm('Сбросить HTML, CSS, JS, Fields и Data?'))return;update({iframeHtml:'',iframeCss:'',iframeJs:'',iframeFields:'',iframeData:''}).catch(error=>alert('Не удалось сбросить: '+error.message));});return settings;}
+  function renderFolderSettings(source,update){const settings=document.createElement('section');settings.className='layer-settings visible';settings.innerHTML=`<h3>Папка «${escapeHtml(source.name||'Папка')}»</h3><div class="edit-fields"><label class="wide">Название<input data-key="name" type="text" maxlength="100" value="${escapeHtml(source.name||'')}"></label></div>`;settings.querySelector('[data-key="name"]').onchange=event=>update({name:event.target.value.trim()}).catch(error=>alert('Не удалось сохранить: '+error.message));return settings;}
+  function eyeIcon(visible){return visible?'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"></path><circle cx="12" cy="12" r="3"></circle></svg>':'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6c1.9 0 3.6.5 5 1.2M22 12s-3.5 6-10 6c-1.9 0-3.6-.5-5-1.2"></path><path d="M3 3l18 18"></path><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"></path></svg>';}
+  function clearDropStates(){listEl.querySelectorAll('.drag-over,.drag-into').forEach(item=>item.classList.remove('drag-over','drag-into'));}
+  async function moveSourceTo(sourceId,parentId,beforeId=null){const source=currentDocs.find(item=>item.id===sourceId);if(!source||source.id===parentId)return;try{if((source.parentId||null)!==(parentId||null))await api('/sources/'+sourceId,{method:'PATCH',body:JSON.stringify({parentId:parentId||null})});const docs=await api('/sources');currentDocs=docs;const moved=docs.find(item=>item.id===sourceId);if(!moved)return;const siblings=orderedChildren(docs,parentId||null,true).filter(item=>item.id!==sourceId);let index=beforeId?siblings.findIndex(item=>item.id===beforeId):siblings.length;if(index<0)index=siblings.length;siblings.splice(index,0,moved);await api('/sources/order',{method:'PATCH',body:JSON.stringify({parentId:parentId||null,ids:siblings.map(item=>item.id)})});}catch(error){alert('Не удалось переместить слой: '+error.message);}}
+  function paintLayers(docs){listEl.innerHTML='';if(!docs.length){listEl.innerHTML='<div class="empty">Пока нет слоёв. Добавь первый инструмент слева.</div>';return;}const rendered=new Set(),sourceById=new Map(docs.map(source=>[source.id,source]));const hasRootPath=source=>{let node=source,seen=new Set();while(node.parentId){if(seen.has(node.id))return false;seen.add(node.id);node=sourceById.get(node.parentId);if(!node||node.type!=='folder')return false;}return true;};function appendSource(source,depth,container){if(rendered.has(source.id))return;rendered.add(source.id);const folder=source.type==='folder',visible=source.visible!==false,row=document.createElement('div');row.className='layer-row'+(folder?' folder':'')+(source.id===selectedId?' selected':'');row.style.paddingLeft=(4+depth*13)+'px';row.draggable=true;row.innerHTML=`${folder?`<button class="icon-btn collapse" title="${collapsedFolders.has(source.id)?'Раскрыть':'Свернуть'}">${collapsedFolders.has(source.id)?'▸':'▾'}</button>`:''}<button class="drag-handle" title="Перетащить ${folder?'папку':'слой'}">⠿</button>${folder?'<span class="folder-drop" title="Брось слой на эту иконку, чтобы вложить в папку">📂</span>':''}<span class="layer-name">${escapeHtml(source.name||source.type)}</span>${folder?'':`<span class="layer-kind">${escapeHtml(sourceLabel(source))}</span>`}<button class="visibility-btn vis" title="${visible?'Скрыть':'Показать'}" aria-label="${visible?'Скрыть':'Показать'}">${eyeIcon(visible)}</button>${!folder?`<button class="icon-btn lock" title="${source.locked?'Разблокировать':'Закрепить'}">${source.locked?'🔒':'🔓'}</button>`:''}<button class="icon-btn del" title="Удалить">×</button>`;container.appendChild(row);const update=patch=>api('/sources/'+source.id,{method:'PATCH',body:JSON.stringify(patch)});row.querySelector('.vis').onclick=event=>{event.stopPropagation();update({visible:!visible}).catch(console.error);};row.querySelector('.lock')?.addEventListener('click',event=>{event.stopPropagation();api('/sources/'+source.id,{method:'PATCH',body:JSON.stringify({locked:!source.locked})}).catch(console.error);});row.querySelector('.del').onclick=event=>{event.stopPropagation();if(selectedId===source.id)selectedId=null;deletePreviewSource(source);};row.querySelector('.collapse')?.addEventListener('click',event=>{event.stopPropagation();collapsedFolders.has(source.id)?collapsedFolders.delete(source.id):collapsedFolders.add(source.id);paintLayers(currentDocs);});row.onclick=event=>{if(event.target.closest('button,input,label'))return;const wasSelected=selectedId===source.id;selectedId=wasSelected?null:source.id;if(wasSelected&&interactiveId===source.id)interactiveId=null;paintPreview(currentDocs);paintLayers(currentDocs);};row.ondragstart=event=>{draggedLayerId=source.id;event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('text/plain',source.id);};row.ondragover=event=>{const dragged=docs.find(item=>item.id===draggedLayerId);if(!dragged||dragged.id===source.id)return;event.preventDefault();const nesting=folder&&Boolean(event.target.closest('.folder-drop'));row.classList.add(nesting?'drag-into':'drag-over');};row.ondragleave=()=>row.classList.remove('drag-over','drag-into');row.ondrop=event=>{event.preventDefault();const draggedId=draggedLayerId;const nesting=folder&&Boolean(event.target.closest('.folder-drop'));clearDropStates();if(!draggedId||draggedId===source.id)return;moveSourceTo(draggedId,nesting?source.id:(source.parentId||null),nesting?null:source.id);};row.ondragend=()=>{draggedLayerId=null;clearDropStates();};if(source.id===selectedId)container.appendChild(folder?renderFolderSettings(source,update):renderLayerSettings(source,update));if(folder){const children=orderedChildren(docs,source.id,true);if(children.length&&!collapsedFolders.has(source.id)){const childList=document.createElement('div');childList.className='layer-children';container.appendChild(childList);children.forEach(child=>appendSource(child,depth+1,childList));}}}orderedChildren(docs,null,true).forEach(source=>appendSource(source,0,listEl));docs.filter(source=>!rendered.has(source.id)&&!hasRootPath(source)).forEach(source=>appendSource(source,0,listEl));const rootDrop=document.createElement('div');rootDrop.className='root-drop';rootDrop.textContent='Брось сюда, чтобы вынуть слой или папку из группы';rootDrop.ondragover=event=>{if(draggedLayerId){event.preventDefault();rootDrop.classList.add('drag-over');}};rootDrop.ondragleave=()=>rootDrop.classList.remove('drag-over');rootDrop.ondrop=event=>{event.preventDefault();rootDrop.classList.remove('drag-over');const draggedId=draggedLayerId;clearDropStates();if(draggedId)moveSourceTo(draggedId,null,null);};listEl.appendChild(rootDrop);}
+  async function moveLayer(source,siblings,index,offset){const next=index+offset;if(next<0||next>=siblings.length)return;const ids=siblings.map(item=>item.id);[ids[index],ids[next]]=[ids[next],ids[index]];try{await api('/sources/order',{method:'PATCH',body:JSON.stringify({parentId:source.parentId||null,ids})});}catch(error){console.error(error);}}
+  async function refresh(){try{const [profiles,docs]=await Promise.all([api('/profiles'),api('/sources')]);const changedProfile=profileState.activeProfileId&&profileState.activeProfileId!==profiles.activeProfileId;profileState=profiles;if(changedProfile)resetProfileWorkspace();renderProfileBar();currentDocs=docs;if(!dragging)paintPreview(currentDocs);paintLayers(currentDocs);const selector=document.getElementById('parentId');if(selector){const previous=selector.value;selector.innerHTML=`<option value="">Без папки</option>${currentDocs.filter(item=>item.type==='folder').map(item=>`<option value="${escapeHtml(item.id)}">${escapeHtml(item.name||'Папка')}</option>`).join('')}`;selector.value=previous;}}catch(error){console.error(error);}}
+  document.getElementById('addFolder').onclick=()=>{document.getElementById('folderCreator').hidden=false;document.getElementById('folderName').focus();};document.getElementById('cancelFolder').onclick=()=>{document.getElementById('folderCreator').hidden=true;document.getElementById('folderName').value='';};document.getElementById('saveFolder').onclick=async()=>{const input=document.getElementById('folderName'),name=input.value.trim();if(!name)return input.focus();try{await api('/sources',{method:'POST',body:JSON.stringify({type:'folder',name})});input.value='';document.getElementById('folderCreator').hidden=true;}catch(error){alert('Не удалось создать папку: '+error.message);}};
+  function escapeHtml(value){return String(value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));}
+  function updatePreviewTimers(){previewNodes.forEach(entry=>{const source=entry.box._source;if(source.type==='timer'){const text=entry.box.querySelector('.preview-text span');if(text)text.textContent=(source.text||'')+' · '+timerValue(source);}});}
+  const socket=io({path:'/socket.io/'});socket.on('connect',refresh);socket.on('sources:changed',refresh);socket.on('profiles:changed',refresh);window.addEventListener('resize',()=>{if(!dragging)paintPreview(currentDocs);});closeForm();refresh();setInterval(updatePreviewTimers,500);
 })();
 </script>
 </body>

@@ -1,0 +1,140 @@
+const crypto = require('crypto');
+const WebSocket = require('ws');
+
+function obsAuthentication(password, salt, challenge) {
+  const secret = crypto.createHash('sha256').update(password + salt).digest('base64');
+  return crypto.createHash('sha256').update(secret + challenge).digest('base64');
+}
+
+// OBS WebSocket sends control messages, not a continuous preview stream. This
+// small bridge periodically requests a low-resolution JPEG and holds only the
+// latest frame in memory. It is deliberately server-side so the OBS password
+// is never exposed to the moderator panel.
+class ObsPreview {
+  constructor(options = {}) {
+    this.url = options.url || '';
+    this.password = options.password || '';
+    this.source = options.source || '';
+    this.width = options.width || 640;
+    this.height = options.height || 360;
+    this.intervalMs = options.intervalMs || 1500;
+    this.socket = null;
+    this.connected = false;
+    this.inFlight = false;
+    this.timer = null;
+    this.retryTimer = null;
+    this.latest = null;
+    this.updatedAt = null;
+    this.error = this.enabled() ? 'Подключение к OBS…' : null;
+  }
+
+  enabled() { return Boolean(this.url && this.source); }
+
+  state() {
+    return {
+      enabled: this.enabled(),
+      connected: this.connected,
+      imageData: this.latest,
+      updatedAt: this.updatedAt,
+      error: this.error
+    };
+  }
+
+  start() {
+    if (!this.enabled()) return;
+    this.connect();
+  }
+
+  connect() {
+    if (!this.enabled() || this.socket) return;
+    try {
+      const socket = new WebSocket(this.url, { handshakeTimeout: 8_000 });
+      this.socket = socket;
+      socket.on('message', data => this.handleMessage(data.toString()));
+      socket.on('error', error => { this.error = `OBS: ${error.message}`; });
+      socket.on('close', () => this.disconnect());
+    } catch (error) {
+      this.error = `OBS: ${error.message}`;
+      this.scheduleReconnect();
+    }
+  }
+
+  disconnect() {
+    this.connected = false;
+    this.inFlight = false;
+    this.socket = null;
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+    this.scheduleReconnect();
+  }
+
+  scheduleReconnect() {
+    if (!this.enabled() || this.retryTimer) return;
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      this.connect();
+    }, 5_000);
+  }
+
+  handleMessage(raw) {
+    let message;
+    try { message = JSON.parse(raw); } catch { return; }
+    if (message.op === 0) {
+      const identify = { rpcVersion: 1 };
+      const auth = message.d?.authentication;
+      if (auth) {
+        if (!this.password) {
+          this.error = 'OBS требует пароль WebSocket';
+          this.socket?.close();
+          return;
+        }
+        identify.authentication = obsAuthentication(this.password, auth.salt, auth.challenge);
+      }
+      this.socket?.send(JSON.stringify({ op: 1, d: identify }));
+      return;
+    }
+    if (message.op === 2) {
+      this.connected = true;
+      this.error = null;
+      this.capture();
+      this.timer = setInterval(() => this.capture(), this.intervalMs);
+      return;
+    }
+    if (message.op === 7) {
+      this.inFlight = false;
+      if (message.d?.requestType !== 'GetSourceScreenshot') return;
+      if (!message.d?.requestStatus?.result) {
+        this.error = 'OBS: не удалось получить кадр сцены';
+        return;
+      }
+      const imageData = message.d.responseData?.imageData;
+      if (typeof imageData === 'string' && imageData.startsWith('data:image/')) {
+        this.latest = imageData;
+        this.updatedAt = Date.now();
+        this.error = null;
+      }
+    }
+  }
+
+  capture() {
+    if (!this.connected || this.inFlight || this.socket?.readyState !== WebSocket.OPEN) return;
+    this.inFlight = true;
+    this.socket.send(JSON.stringify({
+      op: 6,
+      d: {
+        requestType: 'GetSourceScreenshot',
+        requestId: crypto.randomUUID(),
+        requestData: {
+          sourceName: this.source,
+          imageFormat: 'jpg',
+          imageWidth: this.width,
+          imageHeight: this.height,
+          imageCompressionQuality: 60
+        }
+      }
+    }));
+    setTimeout(() => { this.inFlight = false; }, Math.max(5_000, this.intervalMs * 3));
+  }
+}
+
+module.exports = ObsPreview;

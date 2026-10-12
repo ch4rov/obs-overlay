@@ -4,13 +4,16 @@
 <meta charset="UTF-8">
 <title>Overlay</title>
 <style>
-  html,body{margin:0;padding:0;background:transparent;overflow:hidden;width:1920px;height:1080px;}
+  html,body{margin:0;padding:0;background:transparent;overflow:hidden;width:100%;height:100%;}
   #stage{position:relative;width:1920px;height:1080px;}
-  .src{position:absolute;}
+  .src{position:absolute;will-change:left,top,width,height,transform;transition:left .28s cubic-bezier(.22,.8,.22,1),top .28s cubic-bezier(.22,.8,.22,1),width .28s cubic-bezier(.22,.8,.22,1),height .28s cubic-bezier(.22,.8,.22,1),transform .28s cubic-bezier(.22,.8,.22,1);}
   .src img,.src video{width:100%;height:100%;object-fit:contain;display:block;}
   .src iframe{width:100%;height:100%;border:0;display:block;}
   .src.txt{display:flex;align-items:center;justify-content:center;flex-direction:column;font-family:Arial,sans-serif;font-weight:700;text-align:center;text-shadow:0 2px 10px rgba(0,0,0,.65);}
   .src.txt img{max-width:70%;max-height:50%;object-fit:contain;margin-bottom:6px;width:auto;height:auto;}
+  .src.timer{gap:5px;line-height:1.1}.timer-label{font-size:.62em}.timer-value{font-variant-numeric:tabular-nums;font-size:1em}
+  .src.slider{overflow:hidden}.slider-item{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;transition:opacity .65s ease}.slider-item.active{opacity:1}
+  .chat-notice{display:flex;align-items:center;justify-content:center;box-sizing:border-box;padding:18px;border:1px dashed #a997ff;background:rgba(20,23,36,.92);color:#fff;font:600 22px/1.35 Arial,sans-serif;text-align:center;}
 </style>
 </head>
 <body>
@@ -18,19 +21,198 @@
 <script src="/socket.io/socket.io.js"></script>
 <script>
 const stage = document.getElementById('stage');
+const rendered = new Map();
+const isLocalOverlay = new URLSearchParams(window.location.search).has('overlay');
+const publicSourcesUrl = new URL('/api/public/sources', window.location.origin);
+if (isLocalOverlay) publicSourcesUrl.searchParams.set('overlay', '1');
 
 async function load(){
-  const res = await fetch('/api/public/sources', { cache: 'no-store' });
+  const res = await fetch(publicSourcesUrl, { cache: 'no-store' });
+  if (!res.ok) throw new Error('Не удалось загрузить источники оверлея');
   const sources = await res.json();
   paint(sources);
 }
 
-function paint(sources){
-  const now = Date.now();
-  stage.innerHTML = '';
-  flattenSources(sources).forEach(({source,visible}) => {
-    if(visible && !(source.type === 'alert' && source.until && now > source.until)) stage.appendChild(el(source));
+function fitStage(){
+  const viewportWidth = window.innerWidth || 1920;
+  const viewportHeight = window.innerHeight || 1080;
+  const scale = Math.min(viewportWidth / 1920, viewportHeight / 1080);
+  stage.style.transform = `scale(${scale})`;
+  stage.style.transformOrigin = 'top left';
+  stage.style.marginLeft = Math.max(0, (viewportWidth - 1920 * scale) / 2) + 'px';
+  stage.style.marginTop = Math.max(0, (viewportHeight - 1080 * scale) / 2) + 'px';
+}
+
+function contentKey(source){
+  const content = { ...source };
+  // Chrome-only changes must not rebuild a running iframe/video.
+  ['x','y','w','h','rot','z','visible','locked','name','parentId'].forEach(key => delete content[key]);
+  return JSON.stringify(content);
+}
+
+function applyGeometry(node, source){
+  node.style.left = (source.x || 0) + 'px';
+  node.style.top = (source.y || 0) + 'px';
+  node.style.width = (source.w || 300) + 'px';
+  node.style.height = (source.h || 200) + 'px';
+  node.style.transform = 'rotate(' + (source.rot || 0) + 'deg)';
+}
+
+function dispose(entry){
+  if(entry?.cleanup) entry.cleanup();
+  if(entry?.node?._cleanup) entry.node._cleanup();
+  entry?.node.remove();
+}
+
+function applyVisibility(node, visible){
+  // Do not remove a hidden node: iframe/video state stays alive. Direct media
+  // is explicitly muted while hidden, including when a parent folder is
+  // hidden, so it cannot leak into the OBS Browser Source audio mixer.
+  node.style.visibility = visible ? 'visible' : 'hidden';
+  node.style.pointerEvents = visible ? 'auto' : 'none';
+  node.querySelectorAll('video,audio').forEach(media => {
+    media.muted = !visible;
+    media.defaultMuted = !visible;
+    if(visible) media.play().catch(() => {});
   });
+}
+
+function paint(sources){
+  const wanted = new Set();
+  const now = Date.now();
+  let stack = 0;
+  flattenSources(sources).forEach(({source,visible}) => {
+    const expired = source.type === 'alert' && source.until && now > source.until;
+    if(expired) return;
+    wanted.add(source.id);
+    const key = contentKey(source);
+    let entry = rendered.get(source.id);
+    if(!entry || entry.key !== key){
+      dispose(entry);
+      entry = { node: el(source), key, source };
+      rendered.set(source.id, entry);
+    }
+    entry.source = source;
+    applyGeometry(entry.node, source);
+    entry.node.style.zIndex = String(stack++);
+    applyVisibility(entry.node, visible);
+    if(!entry.node.isConnected) stage.appendChild(entry.node);
+  });
+  for(const [id, entry] of rendered){
+    if(!wanted.has(id)){ dispose(entry); rendered.delete(id); }
+  }
+}
+
+function formatTimer(source){
+  const elapsed = Math.max(0, Math.floor((Date.now() - Number(source.startedAt || Date.now())) / 1000));
+  const seconds = source.timerMode === 'countup' ? elapsed : Math.max(0, Number(source.duration || 0) - elapsed);
+  return String(Math.floor(seconds / 3600)).padStart(2,'0') + ':' + String(Math.floor(seconds % 3600 / 60)).padStart(2,'0') + ':' + String(seconds % 60).padStart(2,'0');
+}
+
+function updateTimers(){
+  document.querySelectorAll('.timer-value').forEach(element => {
+    element.textContent = formatTimer({ startedAt: element.dataset.startedAt, duration: element.dataset.duration, timerMode: element.dataset.mode });
+  });
+}
+
+function playerUrl(source){
+  try {
+    const url = new URL(source.url);
+    const host = url.hostname.replace(/^www\./,'').toLowerCase();
+    if(host === 'youtu.be') {
+      const id = url.pathname.split('/').filter(Boolean)[0];
+      return id ? youtubeUrl(id) : source.url;
+    }
+    if(host === 'youtube.com' || host === 'm.youtube.com') {
+      const id = url.searchParams.get('v') || url.pathname.match(/\/(?:embed|live|shorts)\/([^/?]+)/)?.[1];
+      return id ? youtubeUrl(id) : source.url;
+    }
+    if(host === 'twitch.tv' || host.endsWith('.twitch.tv')) {
+      const channel = url.pathname.split('/').filter(Boolean)[0];
+      return channel ? 'https://player.twitch.tv/?channel=' + encodeURIComponent(channel) + '&parent=' + encodeURIComponent(location.hostname) + '&autoplay=true&muted=true' : source.url;
+    }
+  } catch {}
+  return source.url;
+}
+
+function youtubeUrl(id){
+  return 'https://www.youtube.com/embed/' + encodeURIComponent(id) + '?autoplay=1&mute=1&playsinline=1&enablejsapi=1&origin=' + encodeURIComponent(location.origin);
+}
+
+function escapeAttr(value){
+  return String(value || '').replace(/[&<>'"]/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[char]));
+}
+
+function mediaMime(url){
+  const extension = String(url || '').split('?')[0].split('.').pop().toLowerCase();
+  return ({ mp4:'video/mp4', webm:'video/webm', ogv:'video/ogg', ogg:'video/ogg' })[extension] || '';
+}
+
+function syncLoopingVideo(video, source){
+  const anchor = Number(source.createdAt || Date.now());
+  const sync = () => {
+    if(Number.isFinite(video.duration) && video.duration > 0){
+      const position = Math.max(0, (Date.now() - anchor) / 1000) % video.duration;
+      if(Math.abs(video.currentTime - position) > 1.2) video.currentTime = position;
+    }
+    video.play().catch(() => {});
+  };
+  video.addEventListener('loadedmetadata', sync, { once:true });
+}
+
+function createVideo(source){
+  const video = document.createElement('video');
+  const sourceNode = document.createElement('source');
+  sourceNode.src = source.url;
+  const type = mediaMime(source.url);
+  if(type) sourceNode.type = type;
+  video.appendChild(sourceNode);
+  video.autoplay = true;
+  video.loop = true;
+  // The public Browser Source must own audio. OBS receives it when its
+  // Browser Source audio mixer option is enabled.
+  video.muted = false;
+  video.defaultMuted = false;
+  video.volume = 1;
+  video.playsInline = true;
+  video.preload = 'auto';
+  syncLoopingVideo(video, source);
+  return video;
+}
+
+function widgetDocument(source, url){
+  const html = source.iframeHtml ? source.iframeHtml.split(source.url).join(url) : `<div class="widget-container"><iframe src="${escapeAttr(url)}" scrolling="no" frameborder="0" allow="autoplay; fullscreen; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin"></iframe></div>`;
+  const data = source.iframeData || '{}';
+  const script = String(source.iframeJs || '').replace(/<\/script/gi, '<\\/script');
+  return `<!doctype html><html><head><meta charset="utf-8"><style>html,body,.widget-container{margin:0;width:100%;height:100%;overflow:hidden;background:transparent}.widget-container>iframe{display:block;width:100%;height:100%;border:0}${source.iframeCss || ''}</style></head><body>${html}<script>window.OVERLAY_DATA=${data};${script}<\/script></body></html>`;
+}
+
+function donationAlertsWidgetUrl(source, url){
+  try {
+    const remote = new URL(url);
+    const isWidget = ['donationalerts.com','www.donationalerts.com'].includes(remote.hostname.toLowerCase()) && remote.pathname.startsWith('/widget/');
+    // DonationAlerts keeps the personal widget token/settings in the query
+    // string. The proxy authenticates the upstream request from the stored
+    // source, but the widget's client code also reads location.search.
+    return isWidget ? '/api/public/donationalerts/' + encodeURIComponent(source.id) + remote.search + (remote.search ? '&' : '?') + 'overlay=1' : url;
+  } catch { return url; }
+}
+
+function createWidgetFrame(source, url){
+  const frame = document.createElement('iframe');
+  frame.title = source.name || 'Overlay widget';
+  frame.allow = 'autoplay; fullscreen; picture-in-picture';
+  frame.referrerPolicy = 'strict-origin-when-cross-origin';
+  const frameUrl = donationAlertsWidgetUrl(source, url);
+  const isDonationAlerts = frameUrl !== url;
+  // The proxy uses our HTTP origin only to bypass DA's frame policy. Keep the
+  // remote widget in an opaque sandbox so it cannot reach the overlay parent.
+  if(isDonationAlerts) frame.sandbox = 'allow-scripts allow-forms allow-popups allow-presentation allow-modals';
+  if(source.iframeHtml || source.iframeCss || source.iframeJs || source.iframeFields || source.iframeData){
+    frame.sandbox = 'allow-scripts allow-forms allow-popups allow-presentation';
+    frame.srcdoc = widgetDocument(source, frameUrl);
+  } else frame.src = frameUrl;
+  return frame;
 }
 
 function flattenSources(sources){
@@ -39,6 +221,9 @@ function flattenSources(sources){
   function visit(parentId, inheritedVisible){
     sources
       .filter(source => (source.parentId || null) === parentId)
+      // Low z is painted first; high z is painted last and is therefore on
+      // top. Hidden folders still visit their children, preserving their z
+      // slots instead of letting neighbouring layers move.
       .sort((a,b) => (Number(a.z)||0) - (Number(b.z)||0))
       .forEach(source => {
         if(visited.has(source.id)) return;
@@ -54,31 +239,55 @@ function flattenSources(sources){
 
 function el(s){
   const d = document.createElement('div');
-  d.className = 'src' + (s.type==='text'||s.type==='alert' ? ' txt' : '');
-  d.style.left = (s.x||0)+'px'; d.style.top = (s.y||0)+'px';
-  d.style.width = (s.w||300)+'px'; d.style.height = (s.h||200)+'px';
-  d.style.transform = 'rotate('+(s.rot||0)+'deg)';
+  d.dataset.sourceId = s.id;
+  d.className = 'src' + (s.type==='text'||s.type==='timer'||s.type==='alert' ? ' txt' : '') + (s.type==='timer' ? ' timer' : '') + (s.type==='slider' ? ' slider' : '');
+  applyGeometry(d, s);
   if(s.type === 'image'){
     const img = document.createElement('img'); img.src = s.url; d.appendChild(img);
   } else if(s.type === 'video'){
-    const v = document.createElement('video'); v.src = s.url; v.autoplay = true; v.loop = true; v.muted = true; v.playsInline = true; d.appendChild(v);
-  } else if(s.type === 'iframe'){
-    const frame = document.createElement('iframe'); frame.src = s.url; frame.title = s.name || 'Overlay widget';
-    frame.allow = 'autoplay; fullscreen'; frame.referrerPolicy = 'strict-origin-when-cross-origin'; d.appendChild(frame);
+    d.appendChild(createVideo(s));
+  } else if(s.type === 'slider'){
+    const items = Array.isArray(s.items) ? s.items : [];
+    items.forEach((url,index) => { const image=document.createElement('img'); image.className='slider-item'+(index===0?' active':''); image.src=url; image.alt=s.name||''; d.appendChild(image); });
+    if(items.length > 1){ let current=0; const timer=setInterval(()=>{ const images=d.querySelectorAll('.slider-item'); if(!images.length)return; images[current].classList.remove('active'); current=(current+1)%images.length; images[current].classList.add('active'); }, Math.max(1,Number(s.interval)||8)*1000); d._cleanup=()=>clearInterval(timer); }
+  } else if(s.type === 'iframe' || s.type === 'embed'){
+    d.appendChild(createWidgetFrame(s, s.type === 'embed' ? playerUrl(s) : s.url));
+  } else if(s.type === 'chat'){
+    if(location.protocol !== 'https:'){
+      d.classList.add('chat-notice');
+      d.textContent = 'Чат Twitch / YouTube требует HTTPS-домен. На LAN-адресе http:// он намеренно не загружается.';
+      return d;
+    }
+    const frame = document.createElement('iframe');
+    const host = window.location.hostname;
+    if(s.platform === 'youtube') {
+      frame.src = 'https://www.youtube.com/live_chat?v=' + encodeURIComponent(s.channel) + '&embed_domain=' + encodeURIComponent(host);
+      frame.title = 'YouTube chat';
+    } else {
+      frame.src = 'https://www.twitch.tv/embed/' + encodeURIComponent(s.channel) + '/chat?parent=' + encodeURIComponent(host) + '&darkpopout';
+      frame.title = 'Twitch chat';
+    }
+    frame.referrerPolicy = 'strict-origin-when-cross-origin'; d.appendChild(frame);
   } else {
     d.style.color = s.color || '#fff';
     d.style.fontSize = (s.fontSize||36)+'px';
     if(s.bg){ d.style.background = s.bg; d.style.borderRadius = '14px'; d.style.padding='10px'; }
     if(s.type === 'alert' && s.imageUrl){ const img = document.createElement('img'); img.src = s.imageUrl; d.appendChild(img); }
-    const t = document.createElement('div'); t.textContent = s.text || ''; d.appendChild(t);
+    if(s.type === 'timer'){
+      const label = document.createElement('div'); label.className='timer-label'; label.textContent=s.text||''; d.appendChild(label);
+      const value = document.createElement('div'); value.className='timer-value'; value.dataset.startedAt=s.startedAt||Date.now(); value.dataset.duration=s.duration||0; value.dataset.mode=s.timerMode||'countdown'; value.textContent=formatTimer(s); d.appendChild(value);
+    } else { const t = document.createElement('div'); t.textContent = s.text || ''; d.appendChild(t); }
   }
   return d;
 }
 
 const socket = io({ path: '/socket.io/' });
-socket.on('sources:changed', load);
-load();
-setInterval(load, 5000); // safety net if a socket event is missed, and to expire timed alerts
+socket.on('connect', () => load().catch(error => console.error(error)));
+socket.on('sources:changed', () => load().catch(error => console.error(error)));
+window.addEventListener('resize', fitStage);
+fitStage();
+load().catch(error => console.error(error));
+setInterval(()=>{ updateTimers(); for(const [id, entry] of rendered){if(entry.source.type==='alert' && entry.source.until && Date.now()>entry.source.until){dispose(entry);rendered.delete(id);}} },500);
 </script>
 </body>
 </html>

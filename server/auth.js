@@ -1,8 +1,9 @@
 const crypto = require('crypto');
 const twitch = require('./twitch');
 const store = require('./store');
+const { config } = require('./config');
 
-const BROADCASTER_LOGIN = (process.env.TWITCH_BROADCASTER_LOGIN || '').toLowerCase();
+const BROADCASTER_LOGIN = config.twitchBroadcasterLogin;
 
 let modCache = { ids: new Set(), fetchedAt: 0 };
 const MOD_CACHE_TTL_MS = 60 * 1000; // re-check Twitch at most once a minute

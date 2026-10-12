@@ -1,11 +1,12 @@
 // Thin wrapper around the bits of Twitch's OAuth + Helix API this app needs.
 // Docs: https://dev.twitch.tv/docs/authentication/ and
 //       https://dev.twitch.tv/docs/api/reference/#get-moderators
+const { config } = require('./config');
 
 const CLIENT_ID = process.env.TWITCH_CLIENT_ID;
 const CLIENT_SECRET = process.env.TWITCH_CLIENT_SECRET;
-const CALLBACK_URL = process.env.TWITCH_CALLBACK_URL;
-const MOD_SCOPE = process.env.TWITCH_MOD_SCOPE || 'moderation:read';
+const CALLBACK_URL = config.twitchCallbackUrl;
+const MOD_SCOPE = config.twitchModScope;
 
 function authorizeUrl(state, { broadcaster = false } = {}) {
   const scope = broadcaster ? MOD_SCOPE : ''; // moderator/viewer logins only need identity

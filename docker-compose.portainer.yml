@@ -1,0 +1,26 @@
+# Production stack for Portainer (Deploy the stack from this repository).
+# Nginx Proxy Manager and this service must already share the external
+# `proxy_net` network. This file publishes no host port on purpose.
+services:
+  obs-overlay:
+    build: .
+    container_name: obs-overlay
+    restart: unless-stopped
+    environment:
+      - TWITCH_CLIENT_ID=${TWITCH_CLIENT_ID}
+      - TWITCH_CLIENT_SECRET=${TWITCH_CLIENT_SECRET}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-}
+      - SESSION_SECRET=${SESSION_SECRET}
+      - OBS_WEBSOCKET_PASSWORD=${OBS_WEBSOCKET_PASSWORD:-}
+      - PORT=3000
+      - NODE_ENV=production
+    volumes:
+      - ./data:/app/data
+    networks:
+      - default
+      - proxy_net
+
+networks:
+  proxy_net:
+    external: true
+    name: proxy_net

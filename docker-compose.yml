@@ -4,23 +4,14 @@ services:
     container_name: obs-overlay
     restart: unless-stopped
     environment:
-      - ADMIN_HOST=${ADMIN_HOST}
-      - OVERLAY_HOST=${OVERLAY_HOST}
       - TWITCH_CLIENT_ID=${TWITCH_CLIENT_ID}
       - TWITCH_CLIENT_SECRET=${TWITCH_CLIENT_SECRET}
-      - TWITCH_BROADCASTER_LOGIN=${TWITCH_BROADCASTER_LOGIN}
-      - TWITCH_MOD_SCOPE=${TWITCH_MOD_SCOPE:-moderation:read}
       - ADMIN_PASSWORD=${ADMIN_PASSWORD:-}
       - SESSION_SECRET=${SESSION_SECRET}
+      - OBS_WEBSOCKET_PASSWORD=${OBS_WEBSOCKET_PASSWORD:-}
       - PORT=3000
       - NODE_ENV=production
     volumes:
       - ./data:/app/data
-    networks:
-      - proxy_net
-    # No ports: published to the outside world by Nginx Proxy Manager,
-    # which talks to this container over proxy_net on port 3000.
-
-networks:
-  proxy_net:
-    external: true
+    # Add docker-compose.local.yml for LAN development, or
+    # docker-compose.proxy.yml for Nginx Proxy Manager in production.
