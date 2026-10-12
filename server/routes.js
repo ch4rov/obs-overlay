@@ -10,7 +10,7 @@ const store = require('./store');
 const auth = require('./auth');
 const { config } = require('./config');
 const { SourceInputError } = require('./sources');
-const { ProfileInputError } = require('./store');
+const { ProfileInputError, SettingsInputError } = require('./store');
 
 const execFileAsync = promisify(execFile);
 const DONATIONALERTS_ORIGINS = new Set(['donationalerts.com', 'www.donationalerts.com']);
@@ -64,17 +64,32 @@ function buildRouter(io, obsPreview) {
   const router = express.Router();
 
   // ---------- auth ----------
+  router.get('/setup', (req, res) => {
+    if (!store.isSetupRequired()) return res.redirect('/login');
+    res.send(setupPageHtml(req.query.error));
+  });
+
+  router.post('/setup', (req, res) => {
+    if (!store.isSetupRequired()) return res.redirect('/login');
+    try {
+      store.setup(req.body);
+      res.redirect('/login?setup=1');
+    } catch (error) {
+      if (error instanceof SettingsInputError) return res.status(400).send(setupPageHtml(error.message));
+      console.error('initial setup failed:', error);
+      res.status(500).send(setupPageHtml('Не удалось сохранить настройки'));
+    }
+  });
+
   router.get('/login', (req, res) => {
-    res.send(loginPageHtml(req.query.error === '1'));
+    if (store.isSetupRequired()) return res.redirect('/setup');
+    res.send(loginPageHtml(req.query.error === '1', req.query.setup === '1'));
   });
 
   router.post('/auth/password', (req, res, next) => {
-    const configuredPassword = process.env.ADMIN_PASSWORD;
-    if (!configuredPassword) return res.sendStatus(404);
-
-    const submittedHash = crypto.createHash('sha256').update(String(req.body.password || '')).digest();
-    const configuredHash = crypto.createHash('sha256').update(configuredPassword).digest();
-    if (!crypto.timingSafeEqual(submittedHash, configuredHash)) {
+    if (store.isSetupRequired()) return res.redirect('/setup');
+    if (!store.publicSettings().temporaryPasswordConfigured) return res.sendStatus(404);
+    if (!store.verifyTemporaryPassword(req.body.password)) {
       return res.redirect(303, '/login?error=1');
     }
 
@@ -90,6 +105,7 @@ function buildRouter(io, obsPreview) {
   });
 
   router.get('/auth/twitch/login', (req, res) => {
+    if (store.isSetupRequired()) return res.redirect('/setup');
     const state = auth.newState();
     req.session.oauthState = state;
     req.session.oauthRole = 'viewer';
@@ -100,6 +116,7 @@ function buildRouter(io, obsPreview) {
   });
 
   router.get('/auth/twitch/connect-broadcaster', (req, res) => {
+    if (store.isSetupRequired()) return res.redirect('/setup');
     const state = auth.newState();
     req.session.oauthState = state;
     req.session.oauthRole = 'broadcaster';
@@ -129,8 +146,8 @@ function buildRouter(io, obsPreview) {
       const me = await twitch.getMe(tokenResp.access_token);
 
       if (role === 'broadcaster') {
-        if (me.login.toLowerCase() !== auth.BROADCASTER_LOGIN) {
-          return res.status(403).send(`Этот Twitch-аккаунт (${me.login}) не совпадает с TWITCH_BROADCASTER_LOGIN (${auth.BROADCASTER_LOGIN}).`);
+        if (me.login.toLowerCase() !== auth.getBroadcasterLogin()) {
+          return res.status(403).send(`Этот Twitch-аккаунт (${me.login}) не совпадает с владельцем канала (${auth.getBroadcasterLogin()}).`);
         }
         store.setBroadcasterToken({
           access_token: tokenResp.access_token,
@@ -167,7 +184,14 @@ function buildRouter(io, obsPreview) {
   const admin = express.Router();
   admin.use(auth.requireModerator);
 
-  admin.get('/me', (req, res) => res.json(req.session.user));
+  admin.get('/me', (req, res) => res.json({ ...req.session.user, isOwner: auth.isOwner(req) }));
+
+  admin.get('/owner-settings', auth.requireOwner, (req, res) => res.json(store.publicSettings()));
+  admin.patch('/owner-settings', auth.requireOwner, (req, res) => {
+    try {
+      res.json(store.updateSettings(req.body));
+    } catch (error) { sendInputError(res, error); }
+  });
 
   admin.get('/obs-preview', (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
@@ -207,7 +231,10 @@ function buildRouter(io, obsPreview) {
   admin.get('/profiles/:id/export', (req, res) => {
     const payload = store.exportProfile(req.params.id);
     if (!payload) return res.status(404).json({ error: 'profile_not_found' });
-    const safeName = payload.profile.name.replace(/[^a-zа-я0-9_-]+/gi, '-').replace(/^-+|-+$/g, '') || 'profile';
+    // Node's HTTP implementation forbids non-Latin-1 response headers. The
+    // old filename accepted Cyrillic and therefore turned a valid export into
+    // HTTP 500. The JSON still keeps the original Russian profile name.
+    const safeName = payload.profile.name.normalize('NFKD').replace(/[^\x00-\x7F]/g, '').replace(/[^a-z0-9_-]+/gi, '-').replace(/^-+|-+$/g, '') || 'profile';
     res.setHeader('Content-Disposition', `attachment; filename="${safeName}.obs-overlay-profile.json"`);
     res.json(payload);
   });
@@ -377,16 +404,17 @@ function escapeHtmlAttribute(value) {
 }
 
 function sendInputError(res, error) {
-  if (error instanceof SourceInputError || error instanceof ProfileInputError) return res.status(400).json({ error: error.message });
+  if (error instanceof SourceInputError || error instanceof ProfileInputError || error instanceof SettingsInputError) return res.status(400).json({ error: error.message });
   console.error('source operation failed:', error);
   return res.status(500).json({ error: 'internal_error' });
 }
 
-function loginPageHtml(hasLoginError) {
-  const loginHint = process.env.ADMIN_PASSWORD
+function loginPageHtml(hasLoginError, justConfigured = false) {
+  const hasTemporaryPassword = store.publicSettings().temporaryPasswordConfigured;
+  const loginHint = hasTemporaryPassword
     ? 'Войдите через Twitch (доступ для модераторов) или используйте временный пароль.'
     : 'Войдите через Twitch, чтобы попасть в панель (доступ только у модераторов канала).';
-  const passwordLogin = process.env.ADMIN_PASSWORD
+  const passwordLogin = hasTemporaryPassword
     ? `<form method="post" action="/auth/password">
       <label for="password">Временный пароль</label>
       <input id="password" name="password" type="password" autocomplete="current-password" required>
@@ -401,8 +429,14 @@ function loginPageHtml(hasLoginError) {
   .box{text-align:center;max-width:360px;padding:24px}p{color:#8a8f9c;font-size:13px}form{display:grid;gap:10px;margin-top:24px;text-align:left}
   input{padding:12px;background:#20232b;border:1px solid #454956;border-radius:6px;color:#fff;font-size:16px}.error{color:#ff7777}</style></head>
   <body><div class="box"><h2>Панель оверлея</h2>
-  <p>${loginHint}</p>
+  <p>${loginHint}</p>${justConfigured ? '<p class="ok">Настройка сохранена. Теперь войди через Twitch.</p>' : ''}
   <a class="btn" href="/auth/twitch/login">Войти через Twitch</a>${passwordLogin}</div></body></html>`;
+}
+
+function setupPageHtml(errorMessage = '') {
+  const error = errorMessage ? `<p class="error">${escapeHtmlAttribute(errorMessage)}</p>` : '';
+  return `<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Первый запуск</title>
+  <style>body{background:#0f1115;color:#e8e9ec;font-family:Arial,sans-serif;min-height:100vh;display:grid;place-items:center;margin:0}.box{width:min(520px,calc(100vw - 36px));padding:26px;border:1px solid #303848;border-radius:14px;background:#171d29}h1{margin:0 0 7px;font-size:22px}p{color:#aeb7c8;font-size:13px;line-height:1.45}form{display:grid;gap:12px;margin-top:20px}label{display:grid;gap:5px;font-size:12px;color:#c3cbda}input{padding:11px;background:#222b3a;border:1px solid #3a4860;border-radius:7px;color:#fff;font:inherit}.hint{font-size:11px;color:#8995aa}.btn{background:#8365ff;color:#fff;padding:11px 15px;border:0;border-radius:7px;font-weight:700;cursor:pointer}.error{color:#ff9aaa}.warn{border-left:3px solid #d2a64a;padding-left:10px}</style></head><body><main class="box"><h1>Первый запуск оверлея</h1><p>Эти данные сохраняются внутри подключённого тома <code>data</code>. Client Secret шифруется ключом контейнера и никогда не отправляется в браузер после сохранения.</p><p class="warn">Открой эту страницу только через закрытый адрес панели. После сохранения мастер отключится.</p>${error}<form method="post" action="/setup"><label>Логин владельца Twitch-канала<input name="broadcasterLogin" required pattern="[A-Za-z0-9_]{4,25}" autocomplete="username" placeholder="ch4rov"></label><label>Twitch Client ID<input name="twitchClientId" required autocomplete="off"></label><label>Twitch Client Secret<input name="twitchClientSecret" type="password" required autocomplete="new-password"></label><label>Временный пароль панели <span class="hint">Необязательно; от 12 символов. Позже можно убрать в настройках владельца.</span><input name="temporaryPassword" type="password" minlength="12" autocomplete="new-password"></label><button class="btn" type="submit">Сохранить и продолжить</button></form></main></body></html>`;
 }
 
 module.exports = buildRouter;

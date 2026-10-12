@@ -1,10 +1,6 @@
 const crypto = require('crypto');
 const twitch = require('./twitch');
 const store = require('./store');
-const { config } = require('./config');
-
-const BROADCASTER_LOGIN = config.twitchBroadcasterLogin;
-
 let modCache = { ids: new Set(), fetchedAt: 0 };
 const MOD_CACHE_TTL_MS = 60 * 1000; // re-check Twitch at most once a minute
 
@@ -34,7 +30,7 @@ async function getValidBroadcasterToken() {
 // true/false, or throws if the broadcaster hasn't connected their account
 // (the admin panel should surface that as a distinct state, see routes.js).
 async function isModerator(user) {
-  if (user.login.toLowerCase() === BROADCASTER_LOGIN) return true; // owner always in
+  if (store.isOwnerLogin(user.login)) return true; // owner always in
 
   const bToken = await getValidBroadcasterToken();
   if (!bToken) {
@@ -63,4 +59,13 @@ function newState() {
   return crypto.randomBytes(16).toString('hex');
 }
 
-module.exports = { isModerator, getValidBroadcasterToken, requireModerator, newState, BROADCASTER_LOGIN };
+function isOwner(req) {
+  return Boolean(req?.session?.user && store.isOwnerLogin(req.session.user.login));
+}
+
+function requireOwner(req, res, next) {
+  if (isOwner(req)) return next();
+  res.status(403).json({ error: 'owner_only' });
+}
+
+module.exports = { isModerator, getValidBroadcasterToken, requireModerator, requireOwner, isOwner, newState, getBroadcasterLogin: () => store.getBroadcasterLogin() };

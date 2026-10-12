@@ -4,12 +4,15 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { createSource, patchSource, hydrateImportedSources } = require('./sources');
+const { DEFAULTS } = require('./config');
+const runtime = require('./runtime');
 
 const DATA_DIR = path.join(__dirname, '..', 'data');
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 const DEFAULT_PROFILE_ID = 'default';
 
 class ProfileInputError extends Error {}
+class SettingsInputError extends Error {}
 
 function load() {
   if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -25,6 +28,50 @@ function profileName(value) {
   const name = String(value || '').trim();
   if (!name || name.length > 100) throw new ProfileInputError('Название профиля должно быть от 1 до 100 символов');
   return name;
+}
+
+function broadcasterLogin(value) {
+  const login = String(value || '').trim().toLowerCase();
+  if (!/^[a-z0-9_]{4,25}$/.test(login)) throw new SettingsInputError('Логин Twitch должен содержать 4–25 символов: латинские буквы, цифры или _');
+  return login;
+}
+
+function twitchValue(value, label, { required = false } = {}) {
+  if (value === undefined) return undefined;
+  const text = String(value || '').trim();
+  if (required && !text) throw new SettingsInputError(`${label} обязателен`);
+  if (text.length > 512) throw new SettingsInputError(`${label} слишком длинный`);
+  return text;
+}
+
+function passwordRecord(password) {
+  const value = String(password || '');
+  if (!value) return '';
+  if (value.length < 12 || value.length > 512) throw new SettingsInputError('Временный пароль должен содержать от 12 до 512 символов');
+  const salt = crypto.randomBytes(16);
+  const hash = crypto.scryptSync(value, salt, 64);
+  return `scrypt$${salt.toString('base64url')}$${hash.toString('base64url')}`;
+}
+
+function matchesPassword(value, record) {
+  try {
+    const [kind, salt, digest] = String(record || '').split('$');
+    if (kind !== 'scrypt' || !salt || !digest) return false;
+    const supplied = crypto.scryptSync(String(value || ''), Buffer.from(salt, 'base64url'), 64);
+    const stored = Buffer.from(digest, 'base64url');
+    return stored.length === supplied.length && crypto.timingSafeEqual(stored, supplied);
+  } catch { return false; }
+}
+
+function defaultSettings(raw) {
+  const input = raw && typeof raw === 'object' ? raw : {};
+  return {
+    setupCompleted: input.setupCompleted === true,
+    broadcasterLogin: typeof input.broadcasterLogin === 'string' ? input.broadcasterLogin.toLowerCase() : '',
+    twitchClientId: typeof input.twitchClientId === 'string' ? input.twitchClientId : '',
+    twitchClientSecret: typeof input.twitchClientSecret === 'string' ? input.twitchClientSecret : '',
+    temporaryPassword: typeof input.temporaryPassword === 'string' ? input.temporaryPassword : ''
+  };
 }
 
 function safeTime(value) {
@@ -66,7 +113,7 @@ function normalizeState(raw) {
 
   const activeProfileId = profiles.some(profile => profile.id === initial.activeProfileId) ? initial.activeProfileId : DEFAULT_PROFILE_ID;
   if (activeProfileId !== initial.activeProfileId) changed = true;
-  return { state: { profiles, activeProfileId, broadcasterToken: initial.broadcasterToken || null }, changed };
+  return { state: { profiles, activeProfileId, broadcasterToken: initial.broadcasterToken || null, settings: defaultSettings(initial.settings) }, changed };
 }
 
 const initial = normalizeState(load());
@@ -83,11 +130,90 @@ function sources() { return activeProfile().sources; }
 function touch(profile = activeProfile()) { profile.updatedAt = Date.now(); }
 function clone(value) { return JSON.parse(JSON.stringify(value)); }
 
+function liveSettings() {
+  const stored = state.settings;
+  return {
+    broadcasterLogin: stored.broadcasterLogin || DEFAULTS.twitchBroadcasterLogin,
+    twitchClientId: process.env.TWITCH_CLIENT_ID || stored.twitchClientId,
+    twitchClientSecret: process.env.TWITCH_CLIENT_SECRET || runtime.decrypt(stored.twitchClientSecret),
+    temporaryPasswordConfigured: Boolean(process.env.ADMIN_PASSWORD || stored.temporaryPassword),
+    credentialsFromEnvironment: Boolean(process.env.TWITCH_CLIENT_ID && process.env.TWITCH_CLIENT_SECRET),
+    passwordFromEnvironment: Boolean(process.env.ADMIN_PASSWORD)
+  };
+}
+
+function publicSettings() {
+  const live = liveSettings();
+  return {
+    setupCompleted: state.settings.setupCompleted || Boolean(live.twitchClientId && live.twitchClientSecret),
+    broadcasterLogin: live.broadcasterLogin,
+    twitchClientId: live.twitchClientId,
+    twitchClientSecretConfigured: Boolean(live.twitchClientSecret),
+    temporaryPasswordConfigured: live.temporaryPasswordConfigured,
+    broadcasterConnected: Boolean(state.broadcasterToken),
+    credentialsFromEnvironment: live.credentialsFromEnvironment,
+    passwordFromEnvironment: live.passwordFromEnvironment
+  };
+}
+
+function setSettings(input, { initial = false } = {}) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new SettingsInputError('Некорректные настройки');
+  const current = state.settings;
+  const next = { ...current };
+  if (input.broadcasterLogin !== undefined) next.broadcasterLogin = broadcasterLogin(input.broadcasterLogin);
+  if (input.twitchClientId !== undefined) next.twitchClientId = twitchValue(input.twitchClientId, 'Client ID', { required: initial });
+  if (input.twitchClientSecret !== undefined) {
+    const secret = twitchValue(input.twitchClientSecret, 'Client Secret', { required: initial });
+    next.twitchClientSecret = secret ? runtime.encrypt(secret) : '';
+  }
+  if (input.temporaryPassword !== undefined) next.temporaryPassword = passwordRecord(input.temporaryPassword);
+  if (initial) {
+    const credentials = {
+      id: next.twitchClientId || process.env.TWITCH_CLIENT_ID,
+      secret: runtime.decrypt(next.twitchClientSecret) || process.env.TWITCH_CLIENT_SECRET
+    };
+    if (!next.broadcasterLogin) throw new SettingsInputError('Укажи логин владельца Twitch-канала');
+    if (!credentials.id || !credentials.secret) throw new SettingsInputError('Укажи Twitch Client ID и Client Secret');
+    next.setupCompleted = true;
+  }
+  if (current.setupCompleted) {
+    const credentials = {
+      id: process.env.TWITCH_CLIENT_ID || next.twitchClientId,
+      secret: process.env.TWITCH_CLIENT_SECRET || runtime.decrypt(next.twitchClientSecret)
+    };
+    if (!credentials.id || !credentials.secret) throw new SettingsInputError('Нельзя сохранить настройки без Twitch Client ID и Client Secret');
+  }
+  const clientChanged = next.twitchClientId !== current.twitchClientId || next.twitchClientSecret !== current.twitchClientSecret || next.broadcasterLogin !== current.broadcasterLogin;
+  state.settings = next;
+  if (clientChanged) state.broadcasterToken = null;
+  save();
+  return publicSettings();
+}
+
 function profileSummary(profile) {
   return { id: profile.id, name: profile.name, sourceCount: profile.sources.length, createdAt: profile.createdAt, updatedAt: profile.updatedAt, isDefault: profile.id === DEFAULT_PROFILE_ID };
 }
 
 module.exports = {
+  isSetupRequired: () => !publicSettings().setupCompleted,
+  publicSettings,
+  setup: (input) => setSettings(input, { initial: true }),
+  updateSettings: (input) => setSettings(input),
+  getTwitchCredentials: () => {
+    const live = liveSettings();
+    return { clientId: live.twitchClientId, clientSecret: live.twitchClientSecret };
+  },
+  getBroadcasterLogin: () => liveSettings().broadcasterLogin,
+  isOwnerLogin: (login) => String(login || '').toLowerCase() === liveSettings().broadcasterLogin,
+  verifyTemporaryPassword(value) {
+    const environment = process.env.ADMIN_PASSWORD;
+    if (environment) {
+      const submitted = crypto.createHash('sha256').update(String(value || '')).digest();
+      const configured = crypto.createHash('sha256').update(environment).digest();
+      return crypto.timingSafeEqual(submitted, configured);
+    }
+    return matchesPassword(value, state.settings.temporaryPassword);
+  },
   listProfiles: () => ({ activeProfileId: state.activeProfileId, profiles: state.profiles.map(profileSummary) }),
   createProfile(name) {
     const profile = { id: crypto.randomUUID(), name: profileName(name), sources: [], createdAt: Date.now(), updatedAt: Date.now() };

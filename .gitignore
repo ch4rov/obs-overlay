@@ -1,1 +1,4 @@
+.env
 /data/uploads
+/data/db.json
+/data/runtime.json

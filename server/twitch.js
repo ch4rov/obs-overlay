@@ -2,16 +2,22 @@
 // Docs: https://dev.twitch.tv/docs/authentication/ and
 //       https://dev.twitch.tv/docs/api/reference/#get-moderators
 const { config } = require('./config');
+const store = require('./store');
 
-const CLIENT_ID = process.env.TWITCH_CLIENT_ID;
-const CLIENT_SECRET = process.env.TWITCH_CLIENT_SECRET;
 const CALLBACK_URL = config.twitchCallbackUrl;
 const MOD_SCOPE = config.twitchModScope;
 
+function credentials() {
+  const value = store.getTwitchCredentials();
+  if (!value.clientId || !value.clientSecret) throw new Error('Twitch ещё не настроен. Заверши мастер первого запуска.');
+  return value;
+}
+
 function authorizeUrl(state, { broadcaster = false } = {}) {
+  const { clientId } = credentials();
   const scope = broadcaster ? MOD_SCOPE : ''; // moderator/viewer logins only need identity
   const params = new URLSearchParams({
-    client_id: CLIENT_ID,
+    client_id: clientId,
     redirect_uri: CALLBACK_URL,
     response_type: 'code',
     scope,
@@ -22,9 +28,10 @@ function authorizeUrl(state, { broadcaster = false } = {}) {
 }
 
 async function exchangeCode(code) {
+  const { clientId, clientSecret } = credentials();
   const params = new URLSearchParams({
-    client_id: CLIENT_ID,
-    client_secret: CLIENT_SECRET,
+    client_id: clientId,
+    client_secret: clientSecret,
     code,
     grant_type: 'authorization_code',
     redirect_uri: CALLBACK_URL
@@ -35,9 +42,10 @@ async function exchangeCode(code) {
 }
 
 async function refreshToken(refresh_token) {
+  const { clientId, clientSecret } = credentials();
   const params = new URLSearchParams({
-    client_id: CLIENT_ID,
-    client_secret: CLIENT_SECRET,
+    client_id: clientId,
+    client_secret: clientSecret,
     grant_type: 'refresh_token',
     refresh_token
   });
@@ -47,8 +55,9 @@ async function refreshToken(refresh_token) {
 }
 
 async function getMe(access_token) {
+  const { clientId } = credentials();
   const res = await fetch('https://api.twitch.tv/helix/users', {
-    headers: { Authorization: `Bearer ${access_token}`, 'Client-Id': CLIENT_ID }
+    headers: { Authorization: `Bearer ${access_token}`, 'Client-Id': clientId }
   });
   if (!res.ok) throw new Error(`twitch get user failed: ${res.status} ${await res.text()}`);
   const { data } = await res.json();
@@ -56,8 +65,9 @@ async function getMe(access_token) {
 }
 
 async function getUserByLogin(login, appToken) {
+  const { clientId } = credentials();
   const res = await fetch(`https://api.twitch.tv/helix/users?login=${encodeURIComponent(login)}`, {
-    headers: { Authorization: `Bearer ${appToken}`, 'Client-Id': CLIENT_ID }
+    headers: { Authorization: `Bearer ${appToken}`, 'Client-Id': clientId }
   });
   if (!res.ok) throw new Error(`twitch get user by login failed: ${res.status} ${await res.text()}`);
   const { data } = await res.json();
@@ -65,9 +75,10 @@ async function getUserByLogin(login, appToken) {
 }
 
 async function getAppToken() {
+  const { clientId, clientSecret } = credentials();
   const params = new URLSearchParams({
-    client_id: CLIENT_ID,
-    client_secret: CLIENT_SECRET,
+    client_id: clientId,
+    client_secret: clientSecret,
     grant_type: 'client_credentials'
   });
   const res = await fetch('https://id.twitch.tv/oauth2/token', { method: 'POST', body: params });
@@ -79,13 +90,14 @@ async function getAppToken() {
 // Requires an access token belonging to the broadcaster with the
 // moderation-read scope. Returns the full moderator list (paginated).
 async function getModerators(broadcaster_id, broadcaster_access_token) {
+  const { clientId } = credentials();
   let all = [];
   let cursor = null;
   do {
     const params = new URLSearchParams({ broadcaster_id, first: '100' });
     if (cursor) params.set('after', cursor);
     const res = await fetch(`https://api.twitch.tv/helix/moderation/moderators?${params}`, {
-      headers: { Authorization: `Bearer ${broadcaster_access_token}`, 'Client-Id': CLIENT_ID }
+      headers: { Authorization: `Bearer ${broadcaster_access_token}`, 'Client-Id': clientId }
     });
     if (!res.ok) throw new Error(`twitch get moderators failed: ${res.status} ${await res.text()}`);
     const json = await res.json();

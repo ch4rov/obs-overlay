@@ -8,19 +8,14 @@ const { Server } = require('socket.io');
 const buildRouter = require('./routes');
 const ObsPreview = require('./obs-preview');
 const { config } = require('./config');
+const runtime = require('./runtime');
 
 const PORT = config.port;
 const ADMIN_HOST = config.adminHost;
 const OVERLAY_HOST = config.overlayHost;
-const isProduction = process.env.NODE_ENV === 'production';
 const cookieSecure = config.sessionCookieSecure;
 
-for (const v of ['TWITCH_CLIENT_ID', 'TWITCH_CLIENT_SECRET', 'SESSION_SECRET']) {
-  if (!process.env[v]) console.warn(`[config] переменная окружения ${v} не задана — смотри .env.example`);
-}
-if (isProduction && !process.env.SESSION_SECRET) {
-  throw new Error('SESSION_SECRET обязателен в production. Создай его: openssl rand -hex 32');
-}
+if (!process.env.SESSION_SECRET) console.warn('[config] SESSION_SECRET не задан: используется сгенерированный секрет из data/runtime.json');
 
 const app = express();
 const server = http.createServer(app);
@@ -29,10 +24,10 @@ const obsPreview = new ObsPreview(config.obs);
 
 app.disable('x-powered-by');
 app.set('trust proxy', true);
-app.use(express.json({ limit: '2mb' }));
+app.use(express.json({ limit: '8mb' }));
 app.use(express.urlencoded({ extended: false }));
 app.use(session({
-  secret: process.env.SESSION_SECRET || 'dev-secret-change-me',
+  secret: runtime.sessionSecret(),
   resave: false,
   saveUninitialized: false,
   cookie: { 
