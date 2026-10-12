@@ -50,7 +50,16 @@ async function isModerator(user) {
 function requireModerator(req, res, next) {
   if (req.session && req.session.user && req.session.isMod) return next();
   if (req.session && req.session.user && req.session.isMod === false) {
+    if (req.originalUrl.startsWith('/api/')) {
+      return res.status(403).json({ error: 'moderator_only' });
+    }
     return res.status(403).send('Доступ запрещён: ваш Twitch-аккаунт не модератор этого канала.');
+  }
+  // API consumers must receive a machine-readable error. Redirecting a
+  // fetch() call to /login (and then /setup) otherwise makes the browser save
+  // an HTML page as a seemingly valid JSON profile export.
+  if (req.originalUrl.startsWith('/api/')) {
+    return res.status(401).json({ error: 'authentication_required' });
   }
   res.redirect('/login');
 }

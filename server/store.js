@@ -44,6 +44,34 @@ function twitchValue(value, label, { required = false } = {}) {
   return text;
 }
 
+function obsWebsocketUrl(value) {
+  if (value === undefined) return undefined;
+  const text = String(value || '').trim();
+  if (!text) return '';
+  if (text.length > 512) throw new SettingsInputError('Адрес OBS WebSocket слишком длинный');
+  let parsed;
+  try { parsed = new URL(text); } catch { throw new SettingsInputError('Укажи корректный адрес OBS WebSocket'); }
+  if (!['ws:', 'wss:'].includes(parsed.protocol) || !parsed.hostname || parsed.username || parsed.password || parsed.search || parsed.hash) {
+    throw new SettingsInputError('Адрес OBS WebSocket должен быть в виде ws://IP:4455 или wss://хост:порт');
+  }
+  return parsed.toString();
+}
+
+function obsPreviewSource(value) {
+  if (value === undefined) return undefined;
+  const text = String(value || '').trim();
+  if (text.length > 256) throw new SettingsInputError('Название сцены OBS слишком длинное');
+  if (/[\u0000-\u001F]/.test(text)) throw new SettingsInputError('Название сцены OBS содержит недопустимые символы');
+  return text;
+}
+
+function obsPassword(value) {
+  if (value === undefined) return undefined;
+  const text = String(value || '');
+  if (text.length > 512) throw new SettingsInputError('Пароль OBS WebSocket слишком длинный');
+  return text;
+}
+
 function passwordRecord(password) {
   const value = String(password || '');
   if (!value) return '';
@@ -70,7 +98,10 @@ function defaultSettings(raw) {
     broadcasterLogin: typeof input.broadcasterLogin === 'string' ? input.broadcasterLogin.toLowerCase() : '',
     twitchClientId: typeof input.twitchClientId === 'string' ? input.twitchClientId : '',
     twitchClientSecret: typeof input.twitchClientSecret === 'string' ? input.twitchClientSecret : '',
-    temporaryPassword: typeof input.temporaryPassword === 'string' ? input.temporaryPassword : ''
+    temporaryPassword: typeof input.temporaryPassword === 'string' ? input.temporaryPassword : '',
+    obsWebsocketUrl: typeof input.obsWebsocketUrl === 'string' ? input.obsWebsocketUrl : '',
+    obsPreviewSource: typeof input.obsPreviewSource === 'string' ? input.obsPreviewSource : '',
+    obsWebsocketPassword: typeof input.obsWebsocketPassword === 'string' ? input.obsWebsocketPassword : ''
   };
 }
 
@@ -138,7 +169,13 @@ function liveSettings() {
     twitchClientSecret: process.env.TWITCH_CLIENT_SECRET || runtime.decrypt(stored.twitchClientSecret),
     temporaryPasswordConfigured: Boolean(process.env.ADMIN_PASSWORD || stored.temporaryPassword),
     credentialsFromEnvironment: Boolean(process.env.TWITCH_CLIENT_ID && process.env.TWITCH_CLIENT_SECRET),
-    passwordFromEnvironment: Boolean(process.env.ADMIN_PASSWORD)
+    passwordFromEnvironment: Boolean(process.env.ADMIN_PASSWORD),
+    obsWebsocketUrl: process.env.OBS_WEBSOCKET_URL || stored.obsWebsocketUrl || DEFAULTS.obsWebsocketUrl,
+    obsPreviewSource: process.env.OBS_PREVIEW_SOURCE || stored.obsPreviewSource || DEFAULTS.obsPreviewSource,
+    obsWebsocketPassword: process.env.OBS_WEBSOCKET_PASSWORD || runtime.decrypt(stored.obsWebsocketPassword),
+    obsUrlFromEnvironment: Boolean(process.env.OBS_WEBSOCKET_URL),
+    obsSourceFromEnvironment: Boolean(process.env.OBS_PREVIEW_SOURCE),
+    obsPasswordFromEnvironment: Boolean(process.env.OBS_WEBSOCKET_PASSWORD)
   };
 }
 
@@ -152,7 +189,13 @@ function publicSettings() {
     temporaryPasswordConfigured: live.temporaryPasswordConfigured,
     broadcasterConnected: Boolean(state.broadcasterToken),
     credentialsFromEnvironment: live.credentialsFromEnvironment,
-    passwordFromEnvironment: live.passwordFromEnvironment
+    passwordFromEnvironment: live.passwordFromEnvironment,
+    obsWebsocketUrl: live.obsWebsocketUrl,
+    obsPreviewSource: live.obsPreviewSource,
+    obsWebsocketPasswordConfigured: Boolean(live.obsWebsocketPassword),
+    obsUrlFromEnvironment: live.obsUrlFromEnvironment,
+    obsSourceFromEnvironment: live.obsSourceFromEnvironment,
+    obsPasswordFromEnvironment: live.obsPasswordFromEnvironment
   };
 }
 
@@ -167,6 +210,12 @@ function setSettings(input, { initial = false } = {}) {
     next.twitchClientSecret = secret ? runtime.encrypt(secret) : '';
   }
   if (input.temporaryPassword !== undefined) next.temporaryPassword = passwordRecord(input.temporaryPassword);
+  if (input.obsWebsocketUrl !== undefined) next.obsWebsocketUrl = obsWebsocketUrl(input.obsWebsocketUrl);
+  if (input.obsPreviewSource !== undefined) next.obsPreviewSource = obsPreviewSource(input.obsPreviewSource);
+  if (input.obsWebsocketPassword !== undefined) {
+    const password = obsPassword(input.obsWebsocketPassword);
+    next.obsWebsocketPassword = password ? runtime.encrypt(password) : '';
+  }
   if (initial) {
     const credentials = {
       id: next.twitchClientId || process.env.TWITCH_CLIENT_ID,
@@ -195,13 +244,23 @@ function profileSummary(profile) {
 }
 
 module.exports = {
-  isSetupRequired: () => !publicSettings().setupCompleted,
+  // A restored db without runtime.json cannot decrypt the stored Client
+  // Secret. Treat it as an incomplete setup so the owner can repair the
+  // integration instead of being locked out behind a completed flag.
+  isSetupRequired: () => {
+    const live = liveSettings();
+    return !live.twitchClientId || !live.twitchClientSecret;
+  },
   publicSettings,
   setup: (input) => setSettings(input, { initial: true }),
   updateSettings: (input) => setSettings(input),
   getTwitchCredentials: () => {
     const live = liveSettings();
     return { clientId: live.twitchClientId, clientSecret: live.twitchClientSecret };
+  },
+  getObsSettings: () => {
+    const live = liveSettings();
+    return { url: live.obsWebsocketUrl, password: live.obsWebsocketPassword, source: live.obsPreviewSource, width: DEFAULTS.obsPreviewWidth, height: DEFAULTS.obsPreviewHeight, intervalMs: DEFAULTS.obsPreviewIntervalMs };
   },
   getBroadcasterLogin: () => liveSettings().broadcasterLogin,
   isOwnerLogin: (login) => String(login || '').toLowerCase() === liveSettings().broadcasterLogin,

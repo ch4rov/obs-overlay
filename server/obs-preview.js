@@ -45,6 +45,32 @@ class ObsPreview {
     this.connect();
   }
 
+  // Owner settings can change while the container keeps running. Recreate the
+  // single outbound WebSocket instead of asking a moderator to edit Docker
+  // variables or restart the stack.
+  configure(options = {}) {
+    const next = {
+      url: options.url || '', password: options.password || '', source: options.source || '',
+      width: options.width || 640, height: options.height || 360, intervalMs: options.intervalMs || 1500
+    };
+    const changed = Object.entries(next).some(([key, value]) => this[key] !== value);
+    if (!changed) return this.state();
+    if (this.timer) clearInterval(this.timer);
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.timer = null;
+    this.retryTimer = null;
+    const oldSocket = this.socket;
+    this.socket = null;
+    if (oldSocket) {
+      oldSocket.removeAllListeners();
+      try { oldSocket.close(); } catch {}
+    }
+    Object.assign(this, next, { connected: false, inFlight: false, latest: null, updatedAt: null });
+    this.error = this.enabled() ? 'Подключение к OBS…' : null;
+    if (this.enabled()) this.connect();
+    return this.state();
+  }
+
   connect() {
     if (!this.enabled() || this.socket) return;
     try {

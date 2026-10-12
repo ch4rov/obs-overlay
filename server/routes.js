@@ -189,7 +189,10 @@ function buildRouter(io, obsPreview) {
   admin.get('/owner-settings', auth.requireOwner, (req, res) => res.json(store.publicSettings()));
   admin.patch('/owner-settings', auth.requireOwner, (req, res) => {
     try {
-      res.json(store.updateSettings(req.body));
+      const settings = store.updateSettings(req.body);
+      const hasObsChange = ['obsWebsocketUrl', 'obsPreviewSource', 'obsWebsocketPassword'].some(key => Object.prototype.hasOwnProperty.call(req.body || {}, key));
+      const preview = hasObsChange && obsPreview ? obsPreview.configure(store.getObsSettings()) : obsPreview?.state?.();
+      res.json({ ...settings, obsPreview: preview });
     } catch (error) { sendInputError(res, error); }
   });
 

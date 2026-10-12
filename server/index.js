@@ -7,6 +7,7 @@ const { Server } = require('socket.io');
 
 const buildRouter = require('./routes');
 const ObsPreview = require('./obs-preview');
+const store = require('./store');
 const { config } = require('./config');
 const runtime = require('./runtime');
 
@@ -20,7 +21,7 @@ if (!process.env.SESSION_SECRET) console.warn('[config] SESSION_SECRET не за
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, { path: '/socket.io/' });
-const obsPreview = new ObsPreview(config.obs);
+const obsPreview = new ObsPreview(store.getObsSettings());
 
 app.disable('x-powered-by');
 app.set('trust proxy', true);
@@ -77,6 +78,10 @@ app.use((req, res, next) => {
 
 app.use((req, res, next) => {
   if (req.isOverlayCtx) return next();
+  // A persisted session can outlive a move to another host while the runtime
+  // encryption key did not. Do not serve a half-working editor in that state:
+  // the setup wizard is the only safe way to restore the Twitch credentials.
+  if (store.isSetupRequired()) return res.redirect('/setup');
   if (!req.session.user) return res.redirect('/login');
   if (req.session.isMod === false) return res.status(403).send('Доступ запрещён: ваш Twitch-аккаунт не модератор этого канала.');
   adminStatic(req, res, next);
