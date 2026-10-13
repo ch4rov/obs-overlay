@@ -7,6 +7,8 @@ const { Server } = require('socket.io');
 
 const buildRouter = require('./routes');
 const ObsPreview = require('./obs-preview');
+const TwitchChatBridge = require('./twitch-chat');
+const DonationAlertsBridge = require('./donationalerts-bridge');
 const store = require('./store');
 const { config } = require('./config');
 const runtime = require('./runtime');
@@ -22,6 +24,8 @@ const app = express();
 const server = http.createServer(app);
 const io = new Server(server, { path: '/socket.io/' });
 const obsPreview = new ObsPreview(store.getObsSettings());
+const twitchChat = new TwitchChatBridge(io);
+const donationAlerts = new DonationAlertsBridge(io);
 
 app.disable('x-powered-by');
 app.set('trust proxy', true);
@@ -79,7 +83,7 @@ app.use((req, res, next) => {
 // uploaded media - always public, both sites need to render it
 app.use('/uploads', express.static(path.join(__dirname, '..', 'data', 'uploads'), { maxAge: '7d' }));
 
-app.use(buildRouter(io, obsPreview));
+app.use(buildRouter(io, obsPreview, twitchChat, donationAlerts));
 
 const overlayStatic = express.static(path.join(__dirname, '..', 'public', 'overlay'));
 const adminStatic = express.static(path.join(__dirname, '..', 'public', 'admin'));
@@ -106,5 +110,7 @@ io.on('connection', () => {}); // clients only listen for 'sources:changed'; no 
 
 server.listen(PORT, () => {
   obsPreview.start();
+  twitchChat.start();
+  donationAlerts.start();
   console.log(`obs-overlay listening on :${PORT} (admin=${ADMIN_HOST}, overlay=${OVERLAY_HOST})`);
 });

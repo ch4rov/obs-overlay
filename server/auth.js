@@ -18,6 +18,7 @@ async function getValidBroadcasterToken() {
       access_token: fresh.access_token,
       refresh_token: fresh.refresh_token || tok.refresh_token,
       broadcaster_id: tok.broadcaster_id,
+      scopes: Array.isArray(fresh.scope) ? fresh.scope : (tok.scopes || []),
       expiresAt: Date.now() + fresh.expires_in * 1000
     };
     store.setBroadcasterToken(updated);

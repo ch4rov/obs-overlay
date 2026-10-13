@@ -40,6 +40,35 @@ test('creates a timer and validates an image slider', () => {
   assert.throws(() => createSource({ type: 'slider', items: [upload] }, []), SourceInputError);
 });
 
+test('supports timer end behavior and safe timer controls', () => {
+  const timer = createSource({
+    type: 'timer', text: 'Раунд', timerMode: 'countdown', duration: 90,
+    hideOnFinish: true, timerStep: 15
+  }, []);
+  assert.equal(timer.hideOnFinish, true);
+  assert.equal(timer.timerStep, 15);
+  assert.throws(() => patchSource(timer, { hideOnFinish: 'yes' }, [timer]), SourceInputError);
+  assert.throws(() => patchSource(timer, { timerStep: 0 }, [timer]), SourceInputError);
+});
+
+test('creates an overlay audio layer with constrained playback controls', () => {
+  const audio = createSource({ type: 'audio', url: '/uploads/33333333-3333-4333-8333-333333333333.mp3', volume: 65, loop: false }, []);
+  assert.equal(audio.type, 'audio');
+  assert.equal(audio.volume, 65);
+  assert.equal(audio.loop, false);
+  assert.throws(() => patchSource(audio, { volume: 101 }, [audio]), SourceInputError);
+});
+
+test('keeps native chat appearance and TTS settings server-validated', () => {
+  const chat = createSource({
+    type: 'chat', platform: 'twitch', channel: 'example_channel', chatRenderer: 'native',
+    chatCss: '.message{color:white}', ttsEnabled: true, ttsCommand: '!tts', ttsAudience: 'moderators_vips'
+  }, []);
+  assert.equal(chat.chatRenderer, 'native');
+  assert.equal(chat.ttsEnabled, true);
+  assert.throws(() => patchSource(chat, { ttsCommand: 'tts' }, [chat]), SourceInputError);
+});
+
 test('does not allow a folder cycle', () => {
   const folders = [
     { id: folderId, type: 'folder', parentId: null },
@@ -71,4 +100,21 @@ test('stores sandboxed iframe editor settings and layer lock', () => {
   assert.equal(source.iframeData, '{"score":42}');
   assert.equal(patchSource(source, { locked: false, iframeCss: 'body{margin:0}' }, [source]).locked, false);
   assert.throws(() => patchSource(source, { iframeData: '{bad json}' }, [source]), SourceInputError);
+});
+
+test('creates a DonationAlerts API template without accepting remote media', () => {
+  const source = createSource({
+    type: 'donationalerts',
+    name: 'Донаты',
+    templateTitle: '{username} отправил {amount} {currency}',
+    templateMessage: '{message}',
+    templateImageUrl: upload,
+    templateSoundUrl: '/uploads/33333333-3333-4333-8333-333333333333.mp3',
+    templateDuration: 10,
+    templateVolume: 70
+  }, []);
+  assert.equal(source.type, 'donationalerts');
+  assert.equal(source.templateDuration, 10);
+  assert.equal(source.templateVolume, 70);
+  assert.throws(() => patchSource(source, { templateSoundUrl: 'https://example.test/sound.mp3' }, [source]), SourceInputError);
 });

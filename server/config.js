@@ -8,8 +8,12 @@ const DEFAULTS = Object.freeze({
   overlayHost: 'obs-overlay-exit.ch4rov.pl',
   overlayUrl: 'https://obs-overlay-exit.ch4rov.pl',
   twitchCallbackUrl: 'https://obs-overlay.ch4rov.pl/auth/twitch/callback',
+  donationAlertsCallbackUrl: 'https://obs-overlay.ch4rov.pl/auth/donationalerts/callback',
   twitchBroadcasterLogin: 'ch4rov',
-  twitchModScope: 'moderation:read',
+  // The owner token is used both for moderator revocation checks and the
+  // optional native transparent Twitch chat. Reconnecting the owner grants
+  // both scopes in a single, explicit Twitch consent screen.
+  twitchModScope: 'moderation:read user:read:chat',
   sessionCookieSecure: true,
   obsWebsocketUrl: '',
   obsPreviewSource: '',
@@ -40,6 +44,9 @@ const config = Object.freeze({
   overlayHost: String(optional('OVERLAY_HOST', DEFAULTS.overlayHost)).toLowerCase(),
   overlayUrl: optional('OVERLAY_PUBLIC_URL', DEFAULTS.overlayUrl),
   twitchCallbackUrl: optional('TWITCH_CALLBACK_URL', DEFAULTS.twitchCallbackUrl),
+  // This is a fixed, non-secret deployment address. Register the same value
+  // in the DonationAlerts developer application before connecting it.
+  donationAlertsCallbackUrl: DEFAULTS.donationAlertsCallbackUrl,
   twitchBroadcasterLogin: String(optional('TWITCH_BROADCASTER_LOGIN', DEFAULTS.twitchBroadcasterLogin)).toLowerCase(),
   twitchModScope: optional('TWITCH_MOD_SCOPE', DEFAULTS.twitchModScope),
   sessionCookieSecure: boolean('SESSION_COOKIE_SECURE', DEFAULTS.sessionCookieSecure),

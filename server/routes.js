@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const { execFile } = require('child_process');
 const { promisify } = require('util');
 const twitch = require('./twitch');
+const donationAlerts = require('./donationalerts');
 const store = require('./store');
 const auth = require('./auth');
 const { config } = require('./config');
@@ -27,8 +28,8 @@ const upload = multer({
   limits: { fileSize: 30 * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
     const extension = path.extname(file.originalname).toLowerCase();
-    const allowedExtensions = new Set(['.jpg', '.jpeg', '.png', '.gif', '.mp4', '.webm', '.ogv', '.ogg']);
-    const allowedMimetypes = new Set(['image/jpeg', 'image/png', 'image/gif', 'video/mp4', 'video/webm', 'video/ogg', 'application/ogg']);
+    const allowedExtensions = new Set(['.jpg', '.jpeg', '.png', '.gif', '.mp4', '.webm', '.ogv', '.ogg', '.mp3', '.wav', '.aac', '.m4a']);
+    const allowedMimetypes = new Set(['image/jpeg', 'image/png', 'image/gif', 'video/mp4', 'video/webm', 'video/ogg', 'application/ogg', 'audio/ogg', 'audio/mpeg', 'audio/wav', 'audio/x-wav', 'audio/aac', 'audio/mp4', 'audio/x-m4a']);
     const ok = allowedExtensions.has(extension) && allowedMimetypes.has(file.mimetype);
     cb(ok ? null : new Error('unsupported_type'), ok);
   }
@@ -60,7 +61,7 @@ async function normalizeUploadedMp4(file) {
   }
 }
 
-function buildRouter(io, obsPreview) {
+function buildRouter(io, obsPreview, twitchChat, donationAlertsBridge) {
   const router = express.Router();
 
   // ---------- auth ----------
@@ -154,8 +155,10 @@ function buildRouter(io, obsPreview) {
           access_token: tokenResp.access_token,
           refresh_token: tokenResp.refresh_token,
           broadcaster_id: me.id,
+          scopes: Array.isArray(tokenResp.scope) ? tokenResp.scope : [],
           expiresAt: Date.now() + tokenResp.expires_in * 1000
         });
+        twitchChat?.restart();
         req.session.user = { id: me.id, login: me.login, name: me.display_name, avatar: me.profile_image_url };
         req.session.isMod = true;
         req.session.moderationCheckedAt = Date.now();
@@ -183,6 +186,52 @@ function buildRouter(io, obsPreview) {
     req.session.destroy(() => res.redirect('/login'));
   });
 
+  // DonationAlerts is connected by the channel owner only. The OAuth state
+  // remains in that owner's existing panel session, so a moderator cannot
+  // attach a different donation account by guessing a callback URL.
+  router.get('/auth/donationalerts/connect', auth.requireModerator, auth.requireOwner, (req, res) => {
+    try {
+      const state = auth.newState();
+      req.session.donationAlertsState = state;
+      req.session.save(error => {
+        if (error) return res.status(500).send('Не удалось сохранить OAuth-сессию DonationAlerts.');
+        res.redirect(donationAlerts.authorizeUrl(state));
+      });
+    } catch (error) {
+      res.status(400).send(escapeHtmlAttribute(error.message));
+    }
+  });
+
+  router.get('/auth/donationalerts/callback', auth.requireModerator, auth.requireOwner, async (req, res) => {
+    const { code, state, error, error_description } = req.query;
+    if (error) return res.status(400).send(`DonationAlerts вернул ошибку: ${escapeHtmlAttribute(error)} — ${escapeHtmlAttribute(error_description || '')}`);
+    if (!code || !state || state !== req.session?.donationAlertsState) {
+      return res.status(400).send('Неверный или устаревший OAuth state DonationAlerts. Запусти подключение ещё раз.');
+    }
+    delete req.session.donationAlertsState;
+    try {
+      const token = await donationAlerts.exchangeCode(code);
+      const accessToken = token.access_token;
+      if (!accessToken) throw new Error('DonationAlerts не вернул access token.');
+      const user = await donationAlerts.getCurrentUser(accessToken);
+      store.setDonationAlertsToken({
+        access_token: accessToken,
+        refresh_token: token.refresh_token || '',
+        expiresAt: Date.now() + Math.max(60, Number(token.expires_in) || 3600) * 1000,
+        userId: user.id,
+        userName: user.name || user.username || ''
+      });
+      donationAlertsBridge?.restart();
+      req.session.save(saveError => {
+        if (saveError) return res.status(500).send('DonationAlerts подключён, но не удалось сохранить сессию панели.');
+        res.redirect('/?donationalerts_connected=1');
+      });
+    } catch (exchangeError) {
+      console.error('[donationalerts] oauth callback failed:', exchangeError.message);
+      res.status(502).send(`Не удалось подключить DonationAlerts: ${escapeHtmlAttribute(exchangeError.message)}`);
+    }
+  });
+
   // ---------- admin API (moderators only) ----------
   const admin = express.Router();
   // Every full page load calls this endpoint first. It deliberately bypasses
@@ -196,19 +245,47 @@ function buildRouter(io, obsPreview) {
 
   admin.use(auth.requireModerator);
 
-  admin.get('/owner-settings', auth.requireOwner, (req, res) => res.json(store.publicSettings()));
+  admin.get('/owner-settings', auth.requireOwner, (req, res) => res.json({
+    ...store.publicSettings(),
+    twitchChat: twitchChat?.state?.() || { configured: false, connected: false, subscribed: false, error: 'Чат недоступен' },
+    donationAlerts: donationAlertsBridge?.state?.() || { configured: false, connectedAccount: false, connected: false, subscribed: false, error: 'DonationAlerts недоступен' },
+    donationAlertsCallbackUrl: config.donationAlertsCallbackUrl
+  }));
   admin.patch('/owner-settings', auth.requireOwner, (req, res) => {
     try {
       const settings = store.updateSettings(req.body);
       const hasObsChange = ['obsWebsocketUrl', 'obsPreviewSource', 'obsWebsocketPassword'].some(key => Object.prototype.hasOwnProperty.call(req.body || {}, key));
+      const hasDonationAlertsChange = ['donationAlertsClientId', 'donationAlertsClientSecret'].some(key => Object.prototype.hasOwnProperty.call(req.body || {}, key));
       const preview = hasObsChange && obsPreview ? obsPreview.configure(store.getObsSettings()) : obsPreview?.state?.();
-      res.json({ ...settings, obsPreview: preview });
+      if (hasDonationAlertsChange) donationAlertsBridge?.restart();
+      res.json({ ...settings, obsPreview: preview, twitchChat: twitchChat?.state?.() || null, donationAlerts: donationAlertsBridge?.state?.() || null, donationAlertsCallbackUrl: config.donationAlertsCallbackUrl });
     } catch (error) { sendInputError(res, error); }
   });
 
   admin.get('/obs-preview', (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.json(obsPreview?.state?.() || { enabled: false, connected: false, imageData: null, updatedAt: null, error: null });
+  });
+
+  admin.get('/twitch-chat-status', auth.requireOwner, (req, res) => {
+    res.json(twitchChat?.state?.() || { configured: false, connected: false, subscribed: false, error: 'Чат недоступен' });
+  });
+
+  // Lets the owner validate an alert template, image and Browser Source audio
+  // before waiting for a real viewer. This endpoint never calls DA and is
+  // deliberately unavailable to regular moderators.
+  admin.post('/donationalerts/test', auth.requireOwner, (req, res) => {
+    io.emit('donationalerts:donation', {
+      id: `test-${crypto.randomUUID()}`,
+      username: 'Тестовый зритель',
+      message: 'Проверка шаблона DonationAlerts',
+      amount: 100,
+      currency: 'RUB',
+      messageType: 'donation',
+      createdAt: Date.now(),
+      test: true
+    });
+    res.status(204).end();
   });
 
   const emitSceneChange = () => {
@@ -326,6 +403,12 @@ function buildRouter(io, obsPreview) {
     res.json(store.listSources());
   });
 
+  router.get('/api/public/twitch-chat', (req, res) => {
+    if (!req.isOverlayCtx) return res.status(404).end();
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(twitchChat?.recentMessages(req.query.channel) || []);
+  });
+
   // DonationAlerts intentionally sends frame-ancestors/X-Frame-Options that
   // permit only its own domain. Its personal OBS widget URL is still safe to
   // use here, but needs to be served from our overlay origin to compose it
@@ -405,11 +488,17 @@ function injectDonationAlertsBase(html, sourceUrl) {
   // headers are not forwarded, and a base keeps relative script/style URLs
   // resolving at the exact personal widget URL (including its path).
   const withoutMetaCsp = html.replace(/<meta\b[^>]+http-equiv\s*=\s*["']?(?:content-security-policy|x-frame-options)[^>]*>/gi, '');
+  const upstream = new URL(sourceUrl);
+  const origin = upstream.origin;
+  // Absolute-path assets ignore HTML's <base> and otherwise become requests
+  // to our overlay host. Rewrite the initial document's assets to DA itself;
+  // this is required for the widget's scripts, styles and fonts to start.
+  const rewrittenAssets = withoutMetaCsp.replace(/\b(src|href|action)\s*=\s*(["'])\/(?!\/)/gi, (_match, attribute, quote) => `${attribute}=${quote}${origin}/`);
   const base = `<base href="${escapeHtmlAttribute(sourceUrl)}">`;
-  if (/<head\b[^>]*>/i.test(withoutMetaCsp)) {
-    return withoutMetaCsp.replace(/<head\b[^>]*>/i, match => match + base);
+  if (/<head\b[^>]*>/i.test(rewrittenAssets)) {
+    return rewrittenAssets.replace(/<head\b[^>]*>/i, match => match + base);
   }
-  return `<!doctype html><html><head>${base}</head><body>${withoutMetaCsp}</body></html>`;
+  return `<!doctype html><html><head>${base}</head><body>${rewrittenAssets}</body></html>`;
 }
 
 function escapeHtmlAttribute(value) {

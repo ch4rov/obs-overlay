@@ -12,6 +12,7 @@
   .src.txt{display:flex;align-items:center;justify-content:center;flex-direction:column;font-family:Arial,sans-serif;font-weight:700;text-align:center;text-shadow:0 2px 10px rgba(0,0,0,.65);}
   .src.txt img{max-width:70%;max-height:50%;object-fit:contain;margin-bottom:6px;width:auto;height:auto;}
   .src.timer{gap:5px;line-height:1.1}.timer-label{font-size:.62em}.timer-value{font-variant-numeric:tabular-nums;font-size:1em}
+  .src.donationalerts{box-sizing:border-box;overflow:hidden;gap:7px;padding:16px;border-radius:16px;line-height:1.15}.donation-title{font-weight:850}.donation-message{font-size:.7em;font-weight:600;max-width:100%;overflow-wrap:anywhere}.src.donationalerts img{max-width:62%;max-height:46%;width:auto;height:auto;margin:0;}
   .src.slider{overflow:hidden}.slider-item{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;transition:opacity .65s ease}.slider-item.active{opacity:1}
   .chat-notice{display:flex;align-items:center;justify-content:center;box-sizing:border-box;padding:18px;border:1px dashed #a997ff;background:rgba(20,23,36,.92);color:#fff;font:600 22px/1.35 Arial,sans-serif;text-align:center;}
 </style>
@@ -93,9 +94,13 @@ function paint(sources){
       rendered.set(source.id, entry);
     }
     entry.source = source;
+    entry.inheritedVisible = visible;
     applyGeometry(entry.node, source);
     entry.node.style.zIndex = String(stack++);
-    applyVisibility(entry.node, visible);
+    // A DonationAlerts template occupies its rectangle only while a real
+    // event is playing. This keeps an idle alert layer transparent in OBS.
+    const shouldShow = visible && !timerShouldHide(source) && (source.type !== 'donationalerts' || entry.node._donationActive === true);
+    applyVisibility(entry.node, shouldShow);
     if(!entry.node.isConnected) stage.appendChild(entry.node);
   });
   for(const [id, entry] of rendered){
@@ -103,16 +108,32 @@ function paint(sources){
   }
 }
 
+function timerSeconds(source, at = Date.now()){
+  const elapsed = Math.max(0, Math.floor((at - Number(source.startedAt || at)) / 1000));
+  return source.timerMode === 'countup' ? elapsed : Math.max(0, Number(source.duration || 0) - elapsed);
+}
+
+function timerShouldHide(source, at = Date.now()){
+  return source.type === 'timer' && source.timerMode !== 'countup' && source.hideOnFinish === true && timerSeconds(source, at) === 0;
+}
+
 function formatTimer(source){
-  const elapsed = Math.max(0, Math.floor((Date.now() - Number(source.startedAt || Date.now())) / 1000));
-  const seconds = source.timerMode === 'countup' ? elapsed : Math.max(0, Number(source.duration || 0) - elapsed);
+  const seconds = timerSeconds(source);
+  // A short countdown reads naturally as MM:SS. Keep hours only for timers
+  // whose configured duration can actually reach an hour.
+  if(source.timerMode !== 'countup' && Number(source.duration || 0) < 3600){
+    return String(Math.floor(seconds / 60)).padStart(2,'0') + ':' + String(seconds % 60).padStart(2,'0');
+  }
   return String(Math.floor(seconds / 3600)).padStart(2,'0') + ':' + String(Math.floor(seconds % 3600 / 60)).padStart(2,'0') + ':' + String(seconds % 60).padStart(2,'0');
 }
 
 function updateTimers(){
-  document.querySelectorAll('.timer-value').forEach(element => {
-    element.textContent = formatTimer({ startedAt: element.dataset.startedAt, duration: element.dataset.duration, timerMode: element.dataset.mode });
-  });
+  for(const entry of rendered.values()){
+    if(entry.source.type !== 'timer') continue;
+    const value = entry.node.querySelector('.timer-value');
+    if(value) value.textContent = formatTimer(entry.source);
+    applyVisibility(entry.node, entry.inheritedVisible !== false && !timerShouldHide(entry.source));
+  }
 }
 
 function playerUrl(source){
@@ -143,9 +164,9 @@ function escapeAttr(value){
   return String(value || '').replace(/[&<>'"]/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[char]));
 }
 
-function mediaMime(url){
+function mediaMime(url, audio = false){
   const extension = String(url || '').split('?')[0].split('.').pop().toLowerCase();
-  return ({ mp4:'video/mp4', webm:'video/webm', ogv:'video/ogg', ogg:'video/ogg' })[extension] || '';
+  return ({ mp4:'video/mp4', webm:'video/webm', ogv:'video/ogg', ogg:audio?'audio/ogg':'video/ogg', mp3:'audio/mpeg', wav:'audio/wav', aac:'audio/aac', m4a:'audio/mp4' })[extension] || '';
 }
 
 function syncLoopingVideo(video, source){
@@ -164,20 +185,100 @@ function createVideo(source){
   const video = document.createElement('video');
   const sourceNode = document.createElement('source');
   sourceNode.src = source.url;
-  const type = mediaMime(source.url);
+  const type = mediaMime(source.url, true);
   if(type) sourceNode.type = type;
   video.appendChild(sourceNode);
   video.autoplay = true;
-  video.loop = true;
+  video.loop = source.loop !== false;
   // The public Browser Source must own audio. OBS receives it when its
   // Browser Source audio mixer option is enabled.
   video.muted = false;
   video.defaultMuted = false;
-  video.volume = 1;
+  video.volume = Math.max(0, Math.min(1, Number(source.volume ?? 100) / 100));
   video.playsInline = true;
   video.preload = 'auto';
   syncLoopingVideo(video, source);
   return video;
+}
+
+function createAudio(source){
+  const audio = document.createElement('audio');
+  const sourceNode = document.createElement('source');
+  sourceNode.src = source.url;
+  const type = mediaMime(source.url);
+  if(type) sourceNode.type = type;
+  audio.appendChild(sourceNode);
+  audio.autoplay = true;
+  audio.loop = source.loop !== false;
+  audio.muted = false;
+  audio.defaultMuted = false;
+  audio.volume = Math.max(0, Math.min(1, Number(source.volume ?? 100) / 100));
+  audio.preload = 'auto';
+  audio.addEventListener('canplay', () => audio.play().catch(() => {}), { once:true });
+  return audio;
+}
+
+function donationTemplate(value, donation){
+  const replacements = {
+    username: donation.username || 'Аноним',
+    amount: donation.amount === undefined || donation.amount === null ? '' : String(donation.amount),
+    currency: donation.currency || '',
+    message: donation.message || ''
+  };
+  return String(value || '').replace(/\{(username|amount|currency|message)\}/gi, (_whole, key) => replacements[String(key).toLowerCase()] || '');
+}
+
+function enqueueDonationAlert(entry, donation){
+  const node = entry?.node;
+  const source = entry?.source;
+  if(!node || !source || source.type !== 'donationalerts') return;
+  node._donationQueue ||= [];
+  node._donationQueue.push(donation);
+  if(node._donationActive) return;
+
+  const playNext = () => {
+    const next = node._donationQueue.shift();
+    if(!next) return;
+    node._donationActive = true;
+    node.replaceChildren();
+    node.style.background = source.templateBg || 'rgba(17, 20, 31, .82)';
+    node.style.color = source.templateColor || '#fff';
+    node.style.fontSize = (source.templateFontSize || 34) + 'px';
+    if(source.templateImageUrl){
+      const image = document.createElement('img');
+      image.src = source.templateImageUrl;
+      image.alt = '';
+      node.appendChild(image);
+    }
+    const title = document.createElement('div');
+    title.className = 'donation-title';
+    title.textContent = donationTemplate(source.templateTitle, next);
+    node.appendChild(title);
+    const message = donationTemplate(source.templateMessage, next);
+    if(message){
+      const body = document.createElement('div');
+      body.className = 'donation-message';
+      body.textContent = message;
+      node.appendChild(body);
+    }
+    let sound = null;
+    if(source.templateSoundUrl){
+      sound = createAudio({ url:source.templateSoundUrl, loop:false, volume:source.templateVolume ?? 100 });
+      node.appendChild(sound);
+      node._donationSound = sound;
+    }
+    applyVisibility(node, entry.inheritedVisible !== false);
+    const duration = Math.max(1, Math.min(120, Number(source.templateDuration) || 8)) * 1000;
+    node._donationTimer = setTimeout(() => {
+      if(sound){ sound.pause(); sound.remove(); }
+      node._donationSound = null;
+      node.replaceChildren();
+      node._donationActive = false;
+      applyVisibility(node, false);
+      playNext();
+    }, duration);
+  };
+  playNext();
 }
 
 function widgetDocument(source, url){
@@ -207,7 +308,7 @@ function createWidgetFrame(source, url){
   const isDonationAlerts = frameUrl !== url;
   // The proxy uses our HTTP origin only to bypass DA's frame policy. Keep the
   // remote widget in an opaque sandbox so it cannot reach the overlay parent.
-  if(isDonationAlerts) frame.sandbox = 'allow-scripts allow-forms allow-popups allow-presentation allow-modals';
+  if(isDonationAlerts) frame.sandbox = 'allow-scripts allow-same-origin allow-forms allow-popups allow-presentation allow-modals';
   if(source.iframeHtml || source.iframeCss || source.iframeJs || source.iframeFields || source.iframeData){
     frame.sandbox = 'allow-scripts allow-forms allow-popups allow-presentation';
     frame.srcdoc = widgetDocument(source, frameUrl);
@@ -237,15 +338,111 @@ function flattenSources(sources){
   return output;
 }
 
+function twitchChatUrl(channel){
+  const url = new URL('/api/public/twitch-chat', window.location.origin);
+  if(isLocalOverlay) url.searchParams.set('overlay', '1');
+  url.searchParams.set('channel', channel || '');
+  return url;
+}
+
+function nativeChatStyle(source){
+  return `:host{display:block;width:100%;height:100%}.chat{box-sizing:border-box;width:100%;height:100%;display:flex;flex-direction:column;justify-content:flex-end;gap:8px;overflow:hidden;font-family:Arial,sans-serif;font-size:28px;line-height:1.22;color:#fff;text-shadow:0 2px 7px rgba(0,0,0,.78)}.message{animation:enter .22s ease-out;overflow-wrap:anywhere}.author{font-weight:800;margin-right:.32em}.body{font-weight:600}.emote{height:1.12em;max-width:2.2em;vertical-align:-.22em;object-fit:contain;margin:0 .04em}@keyframes enter{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}${source.chatCss || ''}`;
+}
+
+function appendChatFragments(documentRef, body, fragments, fallback){
+  const parts = Array.isArray(fragments) && fragments.length ? fragments : [{ type:'text', text:fallback || '' }];
+  parts.forEach(fragment => {
+    if(fragment.type === 'emote' && fragment.emoteId){
+      const image = documentRef.createElement('img');
+      image.className = 'emote';
+      image.src = `https://static-cdn.jtvnw.net/emoticons/v2/${encodeURIComponent(fragment.emoteId)}/default/dark/1.0`;
+      image.alt = fragment.text || '';
+      image.title = fragment.text || '';
+      body.appendChild(image);
+    } else {
+      body.appendChild(documentRef.createTextNode(fragment.text || ''));
+    }
+  });
+}
+
+function canUseTts(source, message){
+  if(!source.ttsEnabled || !message?.text) return false;
+  const command = String(source.ttsCommand || '!tts').trim().toLowerCase();
+  if(!command || !message.text.trim().toLowerCase().startsWith(command)) return false;
+  const badges = new Set(message.badges || []);
+  if(source.ttsAudience === 'moderators') return badges.has('moderator') || badges.has('broadcaster');
+  if(source.ttsAudience === 'moderators_vips' || !source.ttsAudience) return badges.has('moderator') || badges.has('broadcaster') || badges.has('vip');
+  return true;
+}
+
+function speakTts(source, message){
+  if(!canUseTts(source, message) || !('speechSynthesis' in window)) return;
+  const text = message.text.trim().slice(String(source.ttsCommand || '!tts').trim().length).trim();
+  if(!text) return;
+  window.speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(text.slice(0, 500));
+  utterance.rate = Math.max(.5, Math.min(2, Number(source.ttsRate || 100) / 100));
+  utterance.volume = Math.max(0, Math.min(1, Number(source.ttsVolume ?? 100) / 100));
+  window.speechSynthesis.speak(utterance);
+}
+
+function appendNativeChatMessage(node, source, message){
+  if(!node?._chat || String(source.channel || '').toLowerCase() !== String(message.channel || '').toLowerCase()) return;
+  if(node._chat.ids.has(message.id)) return;
+  node._chat.ids.add(message.id);
+  const { documentRef, list } = node._chat;
+  const row = documentRef.createElement('div');
+  row.className = 'message';
+  const author = documentRef.createElement('span');
+  author.className = 'author';
+  author.style.color = message.color || '#d8dce8';
+  author.textContent = (message.name || message.login || 'Twitch') + ':';
+  const body = documentRef.createElement('span');
+  body.className = 'body';
+  appendChatFragments(documentRef, body, message.fragments, message.text);
+  row.append(author, body);
+  list.appendChild(row);
+  const maximum = Math.max(1, Math.min(50, Number(source.maxMessages) || 6));
+  while(list.children.length > maximum) list.firstElementChild.remove();
+  speakTts(source, message);
+}
+
+function createNativeChat(source, node){
+  const shadow = node.attachShadow({ mode:'open' });
+  const documentRef = shadow.ownerDocument;
+  const style = documentRef.createElement('style');
+  style.textContent = nativeChatStyle(source);
+  const list = documentRef.createElement('div');
+  list.className = 'chat';
+  shadow.append(style, list);
+  node._chat = { documentRef, list, ids:new Set() };
+  fetch(twitchChatUrl(source.channel), { cache:'no-store' })
+    .then(response => response.ok ? response.json() : [])
+    .then(messages => Array.isArray(messages) && messages.forEach(message => appendNativeChatMessage(node, source, message)))
+    .catch(() => {});
+}
+
 function el(s){
   const d = document.createElement('div');
   d.dataset.sourceId = s.id;
-  d.className = 'src' + (s.type==='text'||s.type==='timer'||s.type==='alert' ? ' txt' : '') + (s.type==='timer' ? ' timer' : '') + (s.type==='slider' ? ' slider' : '');
+  d.className = 'src' + (s.type==='text'||s.type==='timer'||s.type==='alert'||s.type==='donationalerts' ? ' txt' : '') + (s.type==='timer' ? ' timer' : '') + (s.type==='slider' ? ' slider' : '') + (s.type==='donationalerts' ? ' donationalerts' : '');
   applyGeometry(d, s);
   if(s.type === 'image'){
     const img = document.createElement('img'); img.src = s.url; d.appendChild(img);
   } else if(s.type === 'video'){
     d.appendChild(createVideo(s));
+  } else if(s.type === 'audio'){
+    // There is intentionally no visible player chrome. Its sound is emitted
+    // by this public Browser Source and can be mixed by OBS.
+    d.appendChild(createAudio(s));
+  } else if(s.type === 'donationalerts'){
+    d._donationQueue = [];
+    d._donationActive = false;
+    d._cleanup = () => {
+      clearTimeout(d._donationTimer);
+      d._donationSound?.pause();
+      d._donationQueue.length = 0;
+    };
   } else if(s.type === 'slider'){
     const items = Array.isArray(s.items) ? s.items : [];
     items.forEach((url,index) => { const image=document.createElement('img'); image.className='slider-item'+(index===0?' active':''); image.src=url; image.alt=s.name||''; d.appendChild(image); });
@@ -253,6 +450,10 @@ function el(s){
   } else if(s.type === 'iframe' || s.type === 'embed'){
     d.appendChild(createWidgetFrame(s, s.type === 'embed' ? playerUrl(s) : s.url));
   } else if(s.type === 'chat'){
+    if(s.platform === 'twitch' && s.chatRenderer !== 'embed'){
+      createNativeChat(s, d);
+      return d;
+    }
     if(location.protocol !== 'https:'){
       d.classList.add('chat-notice');
       d.textContent = 'Чат Twitch / YouTube требует HTTPS-домен. На LAN-адресе http:// он намеренно не загружается.';
@@ -284,6 +485,16 @@ function el(s){
 const socket = io({ path: '/socket.io/' });
 socket.on('connect', () => load().catch(error => console.error(error)));
 socket.on('sources:changed', () => load().catch(error => console.error(error)));
+socket.on('twitch-chat:message', message => {
+  for(const entry of rendered.values()){
+    if(entry.source.type === 'chat' && entry.source.platform === 'twitch' && entry.source.chatRenderer !== 'embed') appendNativeChatMessage(entry.node, entry.source, message);
+  }
+});
+socket.on('donationalerts:donation', donation => {
+  for(const entry of rendered.values()){
+    if(entry.source.type === 'donationalerts') enqueueDonationAlert(entry, donation);
+  }
+});
 window.addEventListener('resize', fitStage);
 fitStage();
 load().catch(error => console.error(error));

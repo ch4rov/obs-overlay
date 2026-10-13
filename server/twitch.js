@@ -107,4 +107,24 @@ async function getModerators(broadcaster_id, broadcaster_access_token) {
   return all; // [{ user_id, user_login, user_name }, ...]
 }
 
-module.exports = { authorizeUrl, exchangeCode, refreshToken, getMe, getUserByLogin, getAppToken, getModerators };
+async function createEventSubSubscription(accessToken, type, version, condition, sessionId) {
+  const { clientId } = credentials();
+  const res = await fetch('https://api.twitch.tv/helix/eventsub/subscriptions', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Client-Id': clientId,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      type,
+      version,
+      condition,
+      transport: { method: 'websocket', session_id: sessionId }
+    })
+  });
+  if (!res.ok) throw new Error(`twitch create EventSub subscription failed: ${res.status} ${await res.text()}`);
+  return res.json();
+}
+
+module.exports = { authorizeUrl, exchangeCode, refreshToken, getMe, getUserByLogin, getAppToken, getModerators, createEventSubSubscription };

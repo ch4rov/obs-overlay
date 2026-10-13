@@ -98,6 +98,8 @@ function defaultSettings(raw) {
     broadcasterLogin: typeof input.broadcasterLogin === 'string' ? input.broadcasterLogin.toLowerCase() : '',
     twitchClientId: typeof input.twitchClientId === 'string' ? input.twitchClientId : '',
     twitchClientSecret: typeof input.twitchClientSecret === 'string' ? input.twitchClientSecret : '',
+    donationAlertsClientId: typeof input.donationAlertsClientId === 'string' ? input.donationAlertsClientId : '',
+    donationAlertsClientSecret: typeof input.donationAlertsClientSecret === 'string' ? input.donationAlertsClientSecret : '',
     temporaryPassword: typeof input.temporaryPassword === 'string' ? input.temporaryPassword : '',
     obsWebsocketUrl: typeof input.obsWebsocketUrl === 'string' ? input.obsWebsocketUrl : '',
     obsPreviewSource: typeof input.obsPreviewSource === 'string' ? input.obsPreviewSource : '',
@@ -144,7 +146,19 @@ function normalizeState(raw) {
 
   const activeProfileId = profiles.some(profile => profile.id === initial.activeProfileId) ? initial.activeProfileId : DEFAULT_PROFILE_ID;
   if (activeProfileId !== initial.activeProfileId) changed = true;
-  return { state: { profiles, activeProfileId, broadcasterToken: initial.broadcasterToken || null, settings: defaultSettings(initial.settings) }, changed };
+  return {
+    state: {
+      profiles,
+      activeProfileId,
+      broadcasterToken: initial.broadcasterToken || null,
+      // Unlike the Twitch token, this value is encrypted as a whole because
+      // it belongs to a third-party donation account and must never be sent
+      // to moderators, Browser Source, exports or the public API.
+      donationAlertsToken: typeof initial.donationAlertsToken === 'string' ? initial.donationAlertsToken : '',
+      settings: defaultSettings(initial.settings)
+    },
+    changed
+  };
 }
 
 const initial = normalizeState(load());
@@ -167,6 +181,8 @@ function liveSettings() {
     broadcasterLogin: stored.broadcasterLogin || DEFAULTS.twitchBroadcasterLogin,
     twitchClientId: process.env.TWITCH_CLIENT_ID || stored.twitchClientId,
     twitchClientSecret: process.env.TWITCH_CLIENT_SECRET || runtime.decrypt(stored.twitchClientSecret),
+    donationAlertsClientId: stored.donationAlertsClientId,
+    donationAlertsClientSecret: runtime.decrypt(stored.donationAlertsClientSecret),
     temporaryPasswordConfigured: Boolean(process.env.ADMIN_PASSWORD || stored.temporaryPassword),
     credentialsFromEnvironment: Boolean(process.env.TWITCH_CLIENT_ID && process.env.TWITCH_CLIENT_SECRET),
     passwordFromEnvironment: Boolean(process.env.ADMIN_PASSWORD),
@@ -179,6 +195,14 @@ function liveSettings() {
   };
 }
 
+function getDonationAlertsToken() {
+  try {
+    const raw = runtime.decrypt(state.donationAlertsToken);
+    const token = raw ? JSON.parse(raw) : null;
+    return token && typeof token === 'object' ? token : null;
+  } catch { return null; }
+}
+
 function publicSettings() {
   const live = liveSettings();
   return {
@@ -186,6 +210,9 @@ function publicSettings() {
     broadcasterLogin: live.broadcasterLogin,
     twitchClientId: live.twitchClientId,
     twitchClientSecretConfigured: Boolean(live.twitchClientSecret),
+    donationAlertsClientId: live.donationAlertsClientId,
+    donationAlertsClientSecretConfigured: Boolean(live.donationAlertsClientSecret),
+    donationAlertsConnected: Boolean(getDonationAlertsToken()),
     temporaryPasswordConfigured: live.temporaryPasswordConfigured,
     broadcasterConnected: Boolean(state.broadcasterToken),
     credentialsFromEnvironment: live.credentialsFromEnvironment,
@@ -208,6 +235,11 @@ function setSettings(input, { initial = false } = {}) {
   if (input.twitchClientSecret !== undefined) {
     const secret = twitchValue(input.twitchClientSecret, 'Client Secret', { required: initial });
     next.twitchClientSecret = secret ? runtime.encrypt(secret) : '';
+  }
+  if (input.donationAlertsClientId !== undefined) next.donationAlertsClientId = twitchValue(input.donationAlertsClientId, 'DonationAlerts Client ID');
+  if (input.donationAlertsClientSecret !== undefined) {
+    const secret = twitchValue(input.donationAlertsClientSecret, 'DonationAlerts Client Secret');
+    next.donationAlertsClientSecret = secret ? runtime.encrypt(secret) : '';
   }
   if (input.temporaryPassword !== undefined) next.temporaryPassword = passwordRecord(input.temporaryPassword);
   if (input.obsWebsocketUrl !== undefined) next.obsWebsocketUrl = obsWebsocketUrl(input.obsWebsocketUrl);
@@ -233,8 +265,10 @@ function setSettings(input, { initial = false } = {}) {
     if (!credentials.id || !credentials.secret) throw new SettingsInputError('Нельзя сохранить настройки без Twitch Client ID и Client Secret');
   }
   const clientChanged = next.twitchClientId !== current.twitchClientId || next.twitchClientSecret !== current.twitchClientSecret || next.broadcasterLogin !== current.broadcasterLogin;
+  const donationAlertsChanged = next.donationAlertsClientId !== current.donationAlertsClientId || next.donationAlertsClientSecret !== current.donationAlertsClientSecret;
   state.settings = next;
   if (clientChanged) state.broadcasterToken = null;
+  if (donationAlertsChanged) state.donationAlertsToken = '';
   save();
   return publicSettings();
 }
@@ -258,6 +292,17 @@ module.exports = {
     const live = liveSettings();
     return { clientId: live.twitchClientId, clientSecret: live.twitchClientSecret };
   },
+  getDonationAlertsCredentials: () => {
+    const live = liveSettings();
+    return { clientId: live.donationAlertsClientId, clientSecret: live.donationAlertsClientSecret };
+  },
+  getDonationAlertsToken,
+  setDonationAlertsToken(token) {
+    if (!token || typeof token !== 'object' || !token.access_token) throw new SettingsInputError('Некорректный токен DonationAlerts');
+    state.donationAlertsToken = runtime.encrypt(JSON.stringify(token));
+    save();
+  },
+  clearDonationAlertsToken() { state.donationAlertsToken = ''; save(); },
   getObsSettings: () => {
     const live = liveSettings();
     return { url: live.obsWebsocketUrl, password: live.obsWebsocketPassword, source: live.obsPreviewSource, width: DEFAULTS.obsPreviewWidth, height: DEFAULTS.obsPreviewHeight, intervalMs: DEFAULTS.obsPreviewIntervalMs };

@@ -1,5 +1,5 @@
-const VALID_TYPES = new Set(['folder', 'image', 'video', 'text', 'timer', 'slider', 'alert', 'iframe', 'embed', 'chat']);
-const UPLOAD_URL = /^\/uploads\/[a-f0-9-]{36}\.(?:png|jpe?g|gif|webp|mp4|webm|ogv|ogg)$/i;
+const VALID_TYPES = new Set(['folder', 'image', 'video', 'audio', 'text', 'timer', 'slider', 'alert', 'donationalerts', 'iframe', 'embed', 'chat']);
+const UPLOAD_URL = /^\/uploads\/[a-f0-9-]{36}\.(?:png|jpe?g|gif|webp|mp4|webm|ogv|ogg|mp3|wav|aac|m4a)$/i;
 const UUID = /^[a-f0-9-]{36}$/i;
 
 class SourceInputError extends Error {}
@@ -96,9 +96,19 @@ function common(input, sources, sourceId, initial = false) {
 
 function specific(type, input, initial = false) {
   const patch = {};
-  if (type === 'image' || type === 'video') {
+  if (type === 'image' || type === 'video' || type === 'audio') {
     const value = uploadUrl(input.url, 'Файл', { required: initial });
     if (value !== undefined) patch.url = value;
+  }
+  if (type === 'video' || type === 'audio') {
+    if (input.loop !== undefined) {
+      if (typeof input.loop !== 'boolean') fail('Повтор должен быть true или false');
+      patch.loop = input.loop;
+    } else if (initial) {
+      patch.loop = true;
+    }
+    const volume = finite(input.volume, { min: 0, max: 100, fallback: initial ? 100 : undefined });
+    if (volume !== undefined) patch.volume = volume;
   }
   if (type === 'iframe' || type === 'embed') {
     const value = externalUrl(input.url, 'URL', { required: initial });
@@ -135,6 +145,39 @@ function specific(type, input, initial = false) {
     }
     const channel = shortText(input.channel, 'Канал/ID трансляции', { required: initial, max: 160 });
     if (channel !== undefined) patch.channel = channel;
+    if (input.chatRenderer !== undefined) {
+      if (!['native', 'embed'].includes(input.chatRenderer)) fail('Режим чата должен быть native или embed');
+      patch.chatRenderer = input.chatRenderer;
+    } else if (initial) {
+      patch.chatRenderer = input.platform === 'youtube' ? 'embed' : 'native';
+    }
+    const chatCss = codeText(input.chatCss, 'CSS чата', { max: 12000 });
+    if (chatCss !== undefined) patch.chatCss = chatCss;
+    const maxMessages = finite(input.maxMessages, { min: 1, max: 50, fallback: initial ? 6 : undefined });
+    if (maxMessages !== undefined) patch.maxMessages = maxMessages;
+    if (input.ttsEnabled !== undefined) {
+      if (typeof input.ttsEnabled !== 'boolean') fail('TTS должен быть true или false');
+      patch.ttsEnabled = input.ttsEnabled;
+    } else if (initial) {
+      patch.ttsEnabled = false;
+    }
+    const ttsCommand = shortText(input.ttsCommand, 'Команда TTS', { max: 32 });
+    if (ttsCommand !== undefined) {
+      if (ttsCommand && !ttsCommand.startsWith('!')) fail('Команда TTS должна начинаться с !');
+      patch.ttsCommand = ttsCommand;
+    } else if (initial) {
+      patch.ttsCommand = '!tts';
+    }
+    if (input.ttsAudience !== undefined) {
+      if (!['moderators', 'moderators_vips', 'everyone'].includes(input.ttsAudience)) fail('Некорректная роль для TTS');
+      patch.ttsAudience = input.ttsAudience;
+    } else if (initial) {
+      patch.ttsAudience = 'moderators_vips';
+    }
+    const ttsRate = finite(input.ttsRate, { min: 50, max: 200, fallback: initial ? 100 : undefined });
+    if (ttsRate !== undefined) patch.ttsRate = ttsRate;
+    const ttsVolume = finite(input.ttsVolume, { min: 0, max: 100, fallback: initial ? 100 : undefined });
+    if (ttsVolume !== undefined) patch.ttsVolume = ttsVolume;
   }
   if (type === 'text' || type === 'timer' || type === 'alert') {
     const text = shortText(input.text, 'Текст', { required: initial, max: 1000 });
@@ -153,6 +196,14 @@ function specific(type, input, initial = false) {
     if (duration !== undefined) patch.duration = duration;
     const startedAt = finite(input.startedAt, { min: 0, max: Date.now() + 60 * 1000, fallback: initial ? Date.now() : undefined });
     if (startedAt !== undefined) patch.startedAt = startedAt;
+    if (input.hideOnFinish !== undefined) {
+      if (typeof input.hideOnFinish !== 'boolean') fail('Скрытие по окончании должно быть true или false');
+      patch.hideOnFinish = input.hideOnFinish;
+    } else if (initial) {
+      patch.hideOnFinish = false;
+    }
+    const timerStep = finite(input.timerStep, { min: 1, max: 3600, fallback: initial ? 30 : undefined });
+    if (timerStep !== undefined) patch.timerStep = timerStep;
   }
   if (type === 'alert') {
     const imageUrl = uploadUrl(input.imageUrl, 'Картинка алерта');
@@ -161,6 +212,34 @@ function specific(type, input, initial = false) {
     if (bg !== undefined) patch.bg = bg;
     const until = finite(input.until, { min: 0, max: Date.now() + 24 * 60 * 60 * 1000, fallback: undefined });
     if (until !== undefined) patch.until = until;
+  }
+  if (type === 'donationalerts') {
+    // Placeholders are expanded only in the public overlay with textContent:
+    // a donor message can never become HTML in Browser Source.
+    const templateTitle = shortText(input.templateTitle, 'Заголовок DonationAlerts', { required: initial, max: 500 });
+    if (templateTitle !== undefined) patch.templateTitle = templateTitle;
+    const templateMessage = shortText(input.templateMessage, 'Шаблон сообщения DonationAlerts', { max: 1000 });
+    if (templateMessage !== undefined) patch.templateMessage = templateMessage;
+    const imageUrl = uploadUrl(input.templateImageUrl, 'Картинка DonationAlerts');
+    if (imageUrl !== undefined) patch.templateImageUrl = imageUrl;
+    const soundUrl = uploadUrl(input.templateSoundUrl, 'Звук DonationAlerts');
+    if (soundUrl !== undefined) patch.templateSoundUrl = soundUrl;
+    const bg = color(input.templateBg, 'Фон DonationAlerts');
+    if (bg !== undefined) patch.templateBg = bg;
+    const textColor = color(input.templateColor, 'Цвет DonationAlerts');
+    if (textColor !== undefined) patch.templateColor = textColor;
+    const fontSize = finite(input.templateFontSize, { min: 8, max: 160, fallback: initial ? 34 : undefined });
+    if (fontSize !== undefined) patch.templateFontSize = fontSize;
+    const duration = finite(input.templateDuration, { min: 1, max: 120, fallback: initial ? 8 : undefined });
+    if (duration !== undefined) patch.templateDuration = duration;
+    const volume = finite(input.templateVolume, { min: 0, max: 100, fallback: initial ? 100 : undefined });
+    if (volume !== undefined) patch.templateVolume = volume;
+    if (initial) {
+      if (patch.templateTitle === undefined) patch.templateTitle = '{username} отправил {amount} {currency}';
+      if (patch.templateMessage === undefined) patch.templateMessage = '{message}';
+      if (patch.templateBg === undefined) patch.templateBg = 'rgba(17, 20, 31, 0.82)';
+      if (patch.templateColor === undefined) patch.templateColor = '#ffffff';
+    }
   }
   return patch;
 }
