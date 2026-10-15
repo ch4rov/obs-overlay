@@ -494,7 +494,10 @@ function injectDonationAlertsBase(html, sourceUrl) {
   // to our overlay host. Rewrite the initial document's assets to DA itself;
   // this is required for the widget's scripts, styles and fonts to start.
   const rewrittenAssets = withoutMetaCsp.replace(/\b(src|href|action)\s*=\s*(["'])\/(?!\/)/gi, (_match, attribute, quote) => `${attribute}=${quote}${origin}/`);
-  const base = `<base href="${escapeHtmlAttribute(sourceUrl)}">`;
+  // The upstream widget is shown over a game capture, never as a web card.
+  // Keep its document canvas transparent; individual alert variation design
+  // remains owned by DonationAlerts and is configured there per event.
+  const base = `<base href="${escapeHtmlAttribute(sourceUrl)}"><style id="obs-overlay-da-transparent">html,body{background:transparent!important}</style>`;
   if (/<head\b[^>]*>/i.test(rewrittenAssets)) {
     return rewrittenAssets.replace(/<head\b[^>]*>/i, match => match + base);
   }

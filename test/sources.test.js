@@ -116,5 +116,6 @@ test('creates a DonationAlerts API template without accepting remote media', () 
   assert.equal(source.type, 'donationalerts');
   assert.equal(source.templateDuration, 10);
   assert.equal(source.templateVolume, 70);
+  assert.equal(source.templateBg, 'transparent');
   assert.throws(() => patchSource(source, { templateSoundUrl: 'https://example.test/sound.mp3' }, [source]), SourceInputError);
 });

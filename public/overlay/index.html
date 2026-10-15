@@ -12,7 +12,7 @@
   .src.txt{display:flex;align-items:center;justify-content:center;flex-direction:column;font-family:Arial,sans-serif;font-weight:700;text-align:center;text-shadow:0 2px 10px rgba(0,0,0,.65);}
   .src.txt img{max-width:70%;max-height:50%;object-fit:contain;margin-bottom:6px;width:auto;height:auto;}
   .src.timer{gap:5px;line-height:1.1}.timer-label{font-size:.62em}.timer-value{font-variant-numeric:tabular-nums;font-size:1em}
-  .src.donationalerts{box-sizing:border-box;overflow:hidden;gap:7px;padding:16px;border-radius:16px;line-height:1.15}.donation-title{font-weight:850}.donation-message{font-size:.7em;font-weight:600;max-width:100%;overflow-wrap:anywhere}.src.donationalerts img{max-width:62%;max-height:46%;width:auto;height:auto;margin:0;}
+  .src.donationalerts{box-sizing:border-box;overflow:visible;gap:7px;padding:0 24px;background:transparent!important;line-height:1.15;filter:drop-shadow(0 5px 14px rgba(0,0,0,.48))}.src.donationalerts.is-playing{animation:donation-enter .42s cubic-bezier(.16,.9,.25,1) both}.donation-kicker{font:700 13px/1 Arial,sans-serif;letter-spacing:.2em;text-transform:uppercase;opacity:.8}.donation-title{font-weight:850;letter-spacing:.01em}.donation-message{font-size:.7em;font-weight:600;max-width:100%;overflow-wrap:anywhere;opacity:.9}.src.donationalerts img{max-width:62%;max-height:46%;width:auto;height:auto;margin:0;border-radius:50%;filter:drop-shadow(0 0 14px currentColor)}@keyframes donation-enter{from{opacity:0;filter:drop-shadow(0 0 0 rgba(0,0,0,0))}65%{opacity:1;filter:drop-shadow(0 8px 20px rgba(0,0,0,.52))}to{opacity:1;filter:drop-shadow(0 5px 14px rgba(0,0,0,.48))}}
   .src.slider{overflow:hidden}.slider-item{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;transition:opacity .65s ease}.slider-item.active{opacity:1}
   .chat-notice{display:flex;align-items:center;justify-content:center;box-sizing:border-box;padding:18px;border:1px dashed #a997ff;background:rgba(20,23,36,.92);color:#fff;font:600 22px/1.35 Arial,sans-serif;text-align:center;}
 </style>
@@ -241,15 +241,24 @@ function enqueueDonationAlert(entry, donation){
     if(!next) return;
     node._donationActive = true;
     node.replaceChildren();
-    node.style.background = source.templateBg || 'rgba(17, 20, 31, .82)';
+    // Donation alerts deliberately have no card/background rectangle: this
+    // leaves the live scene visible and looks right on every game capture.
+    node.style.background = 'transparent';
     node.style.color = source.templateColor || '#fff';
     node.style.fontSize = (source.templateFontSize || 34) + 'px';
+    node.classList.remove('is-playing');
+    void node.offsetWidth;
+    node.classList.add('is-playing');
     if(source.templateImageUrl){
       const image = document.createElement('img');
       image.src = source.templateImageUrl;
       image.alt = '';
       node.appendChild(image);
     }
+    const kicker = document.createElement('div');
+    kicker.className = 'donation-kicker';
+    kicker.textContent = '✦ Новая поддержка';
+    node.appendChild(kicker);
     const title = document.createElement('div');
     title.className = 'donation-title';
     title.textContent = donationTemplate(source.templateTitle, next);
@@ -273,6 +282,7 @@ function enqueueDonationAlert(entry, donation){
       if(sound){ sound.pause(); sound.remove(); }
       node._donationSound = null;
       node.replaceChildren();
+      node.classList.remove('is-playing');
       node._donationActive = false;
       applyVisibility(node, false);
       playNext();

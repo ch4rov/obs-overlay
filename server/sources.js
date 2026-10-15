@@ -237,7 +237,7 @@ function specific(type, input, initial = false) {
     if (initial) {
       if (patch.templateTitle === undefined) patch.templateTitle = '{username} отправил {amount} {currency}';
       if (patch.templateMessage === undefined) patch.templateMessage = '{message}';
-      if (patch.templateBg === undefined) patch.templateBg = 'rgba(17, 20, 31, 0.82)';
+      if (patch.templateBg === undefined) patch.templateBg = 'transparent';
       if (patch.templateColor === undefined) patch.templateColor = '#ffffff';
     }
   }
