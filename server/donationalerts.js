@@ -12,7 +12,7 @@ const SCOPES = 'oauth-user-show oauth-donation-subscribe';
 function credentials() {
   const value = store.getDonationAlertsCredentials();
   if (!value.clientId || !value.clientSecret) {
-    throw new Error('Сначала укажи Client ID и Client Secret DonationAlerts в настройках владельца.');
+    throw new Error('Сначала укажи ID приложения и API-ключ DonationAlerts в настройках владельца.');
   }
   return value;
 }

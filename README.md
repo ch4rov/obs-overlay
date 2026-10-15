@@ -130,8 +130,11 @@ preload. Не добавляй CSP в NPM или Cloudflare Transform Rules: п�
   [DonationAlerts API](https://www.donationalerts.com/apidoc) и внеси в нём
   Redirect URI `https://obs-overlay.ch4rov.pl/auth/donationalerts/callback`.
   Затем владелец Twitch-канала открывает карточку ⚙ в панели, сохраняет
-  DonationAlerts Client ID/Client Secret и нажимает «Сохранить и подключить
-  DonationAlerts». Контейнер получает события донатов через официальный API
+  **ID приложения** в первое поле и выданный DonationAlerts **ключ** во
+  второе. В документации DA этот ключ называется `client_secret`, поэтому
+  он используется только сервером для OAuth; после сохранения нажми
+  «Сохранить и подключить DonationAlerts». Контейнер получает события донатов
+  через официальный API
   и Centrifugo, а токены шифруются в `data/db.json` и не доступны OBS,
   модераторам или экспорту профиля. В **«Донаты → DonationAlerts API»**
   создаются независимые шаблоны: доступны `{username}`, `{amount}`,
