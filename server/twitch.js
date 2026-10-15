@@ -74,6 +74,19 @@ async function getUserByLogin(login, appToken) {
   return data[0];
 }
 
+// A broadcaster user token is sufficient for the public stream lookup. The
+// result intentionally contains no private channel data; callers only need
+// to know whether Twitch currently marks the configured channel as live.
+async function getStream(userId, accessToken) {
+  const { clientId } = credentials();
+  const res = await fetch(`https://api.twitch.tv/helix/streams?user_id=${encodeURIComponent(userId)}`, {
+    headers: { Authorization: `Bearer ${accessToken}`, 'Client-Id': clientId }
+  });
+  if (!res.ok) throw new Error(`twitch get stream failed: ${res.status}`);
+  const { data } = await res.json();
+  return Array.isArray(data) ? data[0] || null : null;
+}
+
 async function getAppToken() {
   const { clientId, clientSecret } = credentials();
   const params = new URLSearchParams({
@@ -127,4 +140,4 @@ async function createEventSubSubscription(accessToken, type, version, condition,
   return res.json();
 }
 
-module.exports = { authorizeUrl, exchangeCode, refreshToken, getMe, getUserByLogin, getAppToken, getModerators, createEventSubSubscription };
+module.exports = { authorizeUrl, exchangeCode, refreshToken, getMe, getUserByLogin, getStream, getAppToken, getModerators, createEventSubSubscription };

@@ -20,7 +20,10 @@ class ObsPreview {
     this.intervalMs = options.intervalMs || 1500;
     this.socket = null;
     this.connected = false;
+    this.streamActive = false;
+    this.twitchLive = false;
     this.inFlight = false;
+    this.streamStatusInFlight = false;
     this.timer = null;
     this.retryTimer = null;
     this.latest = null;
@@ -30,12 +33,32 @@ class ObsPreview {
 
   enabled() { return Boolean(this.url && this.source); }
 
+  // The latest JPEG is valid only while OBS is actually outputting or the
+  // configured Twitch channel is live. This prevents a stopped studio from
+  // looking live merely because OBS still serves its last screenshot.
+  previewAllowed() { return Boolean(this.enabled() && (this.streamActive || this.twitchLive)); }
+
+  setTwitchLive(live) {
+    const next = Boolean(live);
+    if (this.twitchLive === next) return;
+    this.twitchLive = next;
+    if (!this.previewAllowed()) {
+      this.latest = null;
+      this.updatedAt = null;
+    } else {
+      this.capture();
+    }
+  }
+
   state() {
     return {
       enabled: this.enabled(),
       connected: this.connected,
-      imageData: this.latest,
-      updatedAt: this.updatedAt,
+      streamActive: this.streamActive,
+      twitchLive: this.twitchLive,
+      previewAllowed: this.previewAllowed(),
+      imageData: this.previewAllowed() ? this.latest : null,
+      updatedAt: this.previewAllowed() ? this.updatedAt : null,
       error: this.error
     };
   }
@@ -65,7 +88,7 @@ class ObsPreview {
       oldSocket.removeAllListeners();
       try { oldSocket.close(); } catch {}
     }
-    Object.assign(this, next, { connected: false, inFlight: false, latest: null, updatedAt: null });
+    Object.assign(this, next, { connected: false, streamActive: false, inFlight: false, streamStatusInFlight: false, latest: null, updatedAt: null });
     this.error = this.enabled() ? 'Подключение к OBS…' : null;
     if (this.enabled()) this.connect();
     return this.state();
@@ -81,6 +104,7 @@ class ObsPreview {
         // Never surface a stale frame as a live program monitor after OBS has
         // gone away. The admin UI can then clearly render its offline state.
         this.connected = false;
+        this.streamActive = false;
         this.latest = null;
         this.updatedAt = null;
         this.error = `OBS: ${error.message}`;
@@ -94,7 +118,9 @@ class ObsPreview {
 
   disconnect() {
     this.connected = false;
+    this.streamActive = false;
     this.inFlight = false;
+    this.streamStatusInFlight = false;
     this.latest = null;
     this.updatedAt = null;
     this.socket = null;
@@ -131,13 +157,26 @@ class ObsPreview {
     if (message.op === 2) {
       this.connected = true;
       this.error = null;
-      this.capture();
-      this.timer = setInterval(() => this.capture(), this.intervalMs);
+      this.tick();
+      this.timer = setInterval(() => this.tick(), this.intervalMs);
       return;
     }
     if (message.op === 7) {
+      const type = message.d?.requestType;
+      if (type === 'GetStreamStatus') {
+        this.streamStatusInFlight = false;
+        if (!message.d?.requestStatus?.result) {
+          this.streamActive = false;
+          if (!this.previewAllowed()) { this.latest = null; this.updatedAt = null; }
+          return;
+        }
+        this.streamActive = Boolean(message.d.responseData?.outputActive);
+        if (!this.previewAllowed()) { this.latest = null; this.updatedAt = null; }
+        else this.capture();
+        return;
+      }
+      if (type !== 'GetSourceScreenshot') return;
       this.inFlight = false;
-      if (message.d?.requestType !== 'GetSourceScreenshot') return;
       if (!message.d?.requestStatus?.result) {
         this.latest = null;
         this.updatedAt = null;
@@ -153,8 +192,21 @@ class ObsPreview {
     }
   }
 
+  tick() {
+    if (!this.connected || this.socket?.readyState !== WebSocket.OPEN) return;
+    if (!this.streamStatusInFlight) {
+      this.streamStatusInFlight = true;
+      this.socket.send(JSON.stringify({
+        op: 6,
+        d: { requestType: 'GetStreamStatus', requestId: crypto.randomUUID(), requestData: {} }
+      }));
+      setTimeout(() => { this.streamStatusInFlight = false; }, Math.max(5_000, this.intervalMs * 3));
+    }
+    if (this.previewAllowed()) this.capture();
+  }
+
   capture() {
-    if (!this.connected || this.inFlight || this.socket?.readyState !== WebSocket.OPEN) return;
+    if (!this.previewAllowed() || !this.connected || !this.socket || this.inFlight || this.socket.readyState !== WebSocket.OPEN) return;
     this.inFlight = true;
     this.socket.send(JSON.stringify({
       op: 6,

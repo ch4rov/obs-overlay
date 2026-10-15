@@ -9,6 +9,8 @@ const buildRouter = require('./routes');
 const ObsPreview = require('./obs-preview');
 const TwitchChatBridge = require('./twitch-chat');
 const DonationAlertsBridge = require('./donationalerts-bridge');
+const twitch = require('./twitch');
+const auth = require('./auth');
 const store = require('./store');
 const { config } = require('./config');
 const runtime = require('./runtime');
@@ -26,6 +28,25 @@ const io = new Server(server, { path: '/socket.io/' });
 const obsPreview = new ObsPreview(store.getObsSettings());
 const twitchChat = new TwitchChatBridge(io);
 const donationAlerts = new DonationAlertsBridge(io);
+
+let twitchLiveRefreshInFlight = false;
+async function refreshTwitchLiveState() {
+  if (twitchLiveRefreshInFlight) return;
+  twitchLiveRefreshInFlight = true;
+  try {
+    const broadcaster = store.getBroadcasterToken();
+    const accessToken = broadcaster ? await auth.getValidBroadcasterToken() : null;
+    const live = Boolean(accessToken && broadcaster?.broadcaster_id && await twitch.getStream(broadcaster.broadcaster_id, accessToken));
+    obsPreview.setTwitchLive(live);
+  } catch (error) {
+    // Fail closed: when Twitch cannot verify the channel, do not expose a
+    // possibly stale OBS frame as a live program preview.
+    console.warn('[obs-preview] Twitch live-state check failed:', error.message);
+    obsPreview.setTwitchLive(false);
+  } finally {
+    twitchLiveRefreshInFlight = false;
+  }
+}
 
 app.disable('x-powered-by');
 app.set('trust proxy', true);
@@ -110,6 +131,8 @@ io.on('connection', () => {}); // clients only listen for 'sources:changed'; no 
 
 server.listen(PORT, () => {
   obsPreview.start();
+  refreshTwitchLiveState();
+  setInterval(refreshTwitchLiveState, 30_000);
   twitchChat.start();
   donationAlerts.start();
   console.log(`obs-overlay listening on :${PORT} (admin=${ADMIN_HOST}, overlay=${OVERLAY_HOST})`);
